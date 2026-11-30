@@ -150,6 +150,18 @@ function isTooltipHandler(h?: boolean | TooltipOptions | TooltipHandler): h is T
   return typeof h === 'function';
 }
 
+function snapshotSpec(spec: VisualizationSpec): () => string {
+  try {
+    const source = stringify(spec);
+    return () => source;
+  } catch (error) {
+    // Invalid export data should not prevent the chart from rendering.
+    return () => {
+      throw error;
+    };
+  }
+}
+
 function viewSource(source: string, sourceHeader: string, sourceFooter: string, mode: Mode) {
   const header = `<html><head>${sourceHeader}</head><body><pre><code class="json">`;
   const footer = `</code></pre>${sourceFooter}</body></html>`;
@@ -378,6 +390,19 @@ async function _embed(
 
   const {ast} = opts;
 
+  // Vega parses inline data in place. Save export specs before running the view.
+  const editorUrl = opts.editorUrl ?? 'https://vega.github.io/editor/';
+  const showEditorAction = actions && (actions === true || actions.editor !== false);
+  const canOpenEditor = showEditorAction && isValidEditorURL(editorUrl);
+  const getSourceSpec =
+    actions && (actions === true || actions.source !== false || (!patch && canOpenEditor))
+      ? snapshotSpec(spec)
+      : () => '';
+  const getCompiledSpec =
+    actions && ((mode === 'vega-lite' && (actions === true || actions.compiled !== false)) || (patch && canOpenEditor))
+      ? snapshotSpec(vgSpec)
+      : () => '';
+
   // Do not apply the config to Vega when we have already applied it to Vega-Lite.
   // This call may throw an Error if parsing fails.
   const runtime = vega.parse(vgSpec, mode === 'vega-lite' ? {} : (config as VgConfig), {ast});
@@ -498,7 +523,7 @@ async function _embed(
       viewSourceLink.text = i18n.SOURCE_ACTION;
       viewSourceLink.href = '#';
       viewSourceLink.addEventListener('click', function (this, e) {
-        viewSource(stringify(spec), opts.sourceHeader ?? '', opts.sourceFooter ?? '', mode);
+        viewSource(getSourceSpec(), opts.sourceHeader ?? '', opts.sourceFooter ?? '', mode);
         e.preventDefault();
       });
 
@@ -512,7 +537,7 @@ async function _embed(
       compileLink.text = i18n.COMPILED_ACTION;
       compileLink.href = '#';
       compileLink.addEventListener('click', function (this, e) {
-        viewSource(stringify(vgSpec), opts.sourceHeader ?? '', opts.sourceFooter ?? '', 'vega');
+        viewSource(getCompiledSpec(), opts.sourceHeader ?? '', opts.sourceFooter ?? '', 'vega');
         e.preventDefault();
       });
 
@@ -520,12 +545,9 @@ async function _embed(
     }
 
     // add 'Open in Vega Editor' action
-    const editorUrl = opts.editorUrl ?? 'https://vega.github.io/editor/';
-    const showEditorAction = actions === true || actions.editor !== false;
-
-    if (showEditorAction && !isValidEditorURL(editorUrl)) {
+    if (showEditorAction && !canOpenEditor) {
       logger.warn(`Ignoring the editor action since editorUrl is not an http or https url: ${editorUrl}`);
-    } else if (showEditorAction) {
+    } else if (canOpenEditor) {
       const editorLink = document.createElement('a');
 
       editorLink.text = i18n.EDITOR_ACTION;
@@ -535,7 +557,7 @@ async function _embed(
           config: config as Config,
           mode: patch ? 'vega' : mode,
           renderer,
-          spec: stringify(patch ? vgSpec : spec),
+          spec: patch ? getCompiledSpec() : getSourceSpec(),
         });
         e.preventDefault();
       });
