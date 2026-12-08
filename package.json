@@ -82,7 +82,7 @@
     "vega-interpreter": "^2.3.2",
     "vega-schema-url-parser": "^3.0.2",
     "vega-themes": "3.0.0",
-    "vega-tooltip": "1.1.0"
+    "vega-tooltip": "^1.1.1"
   },
   "scripts": {
     "prebuild": "npm run clean && npm run build:style",
