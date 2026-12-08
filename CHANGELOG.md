@@ -1,5 +1,11 @@
 # Changelog
 
+## [7.4.1](https://github.com/vega/vega-embed/compare/v7.4.0...v7.4.1) (2026-12-08)
+
+### Bug Fixes
+
+* **deps:** bump vega-tooltip to ^1.1.1 ([#1588](https://github.com/vega/vega-embed/issues/1588)) ([5cb9303](https://github.com/vega/vega-embed/commit/5cb930349e7e10c07bfc8a7eff90ef83194a601a))
+
 # [7.4.0](https://github.com/vega/vega-embed/compare/v7.3.0...v7.4.0) (2026-11-20)
 
 ### Bug Fixes
