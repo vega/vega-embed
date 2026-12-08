@@ -108,10 +108,14 @@ test.each([true, false])('shows a close button only while fullscreen (defaultSty
 
   try {
     const {finalize} = await embed(el, vlSpec, {defaultStyle});
-    const {finalize: finalizeOther} = await embed(other, vlSpec, {
-      actions: true,
-      i18n: {FULLSCREEN_ACTION: 'Full screen', EXIT_FULLSCREEN_ACTION: 'Close chart'},
-    });
+    const {finalize: finalizeOther} = await embed(
+      other,
+      {...vlSpec, background: 'black'},
+      {
+        actions: true,
+        i18n: {FULLSCREEN_ACTION: 'Full screen', EXIT_FULLSCREEN_ACTION: 'Close chart'},
+      },
+    );
     const summary = el.querySelector('summary');
     const menu = el.querySelector<HTMLElement>(defaultStyle ? 'details' : '.vega-actions')!;
     const enter = el.querySelector<HTMLButtonElement>('.vega-fullscreen')!;
@@ -131,6 +135,7 @@ test.each([true, false])('shows a close button only while fullscreen (defaultSty
     expect(menu.hidden).toBe(true);
     expect(close.hidden).toBe(false);
     expect(document.activeElement).toBe(close);
+    expect(el.style.background).toBe('white');
     expect(otherClose.hidden).toBe(true);
 
     close.click();
@@ -138,9 +143,11 @@ test.each([true, false])('shows a close button only while fullscreen (defaultSty
     expect(menu.hidden).toBe(false);
     expect(close.hidden).toBe(true);
     expect(document.activeElement).toBe(summary ?? enter);
+    expect(el.style.background).toBe('');
 
     setFullscreen(other);
     expect(close.hidden).toBe(true);
+    expect(other.style.background).toBe('black');
     expect(otherClose.hidden).toBe(false);
     expect(otherClose.textContent).toBe('Close chart');
     expect(other.querySelector('.vega-fullscreen')?.textContent).toBe('Full screen');

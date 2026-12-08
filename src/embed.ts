@@ -550,6 +550,8 @@ async function _embed(
       element.append(closeButton);
 
       const actionMenu = details ?? ctrl;
+      const {style} = element as HTMLElement;
+      const initialBackground = style.background;
       const isFullscreen = () => {
         const root = element.getRootNode();
         return ('fullscreenElement' in root ? root.fullscreenElement : ownerDocument.fullscreenElement) === element;
@@ -561,6 +563,7 @@ async function _embed(
         actionMenu.removeAttribute('open');
         actionMenu.hidden = fullscreen;
         closeButton.hidden = !fullscreen;
+        style.background = fullscreen ? view.background() || 'white' : initialBackground;
         (fullscreen ? closeButton : (summary ?? fullscreenButton)).focus();
       };
       const changeFullscreen = async (enter: boolean) => {
@@ -586,6 +589,7 @@ async function _embed(
         closeButton.removeEventListener('click', exitFullscreen);
         ownerDocument.removeEventListener('fullscreenchange', updateFullscreenActions);
         actionMenu.hidden = false;
+        style.background = initialBackground;
         closeButton.remove();
         void exitFullscreen();
       };
