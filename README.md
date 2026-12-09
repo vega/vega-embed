@@ -110,7 +110,12 @@ Returns a [Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Refe
 
 ### Options
 
-You can configure Vega Embed with an options object. You can pass options as an argument to the [embed function](#api-reference) or as `usermeta.embedOptions` as part of the Vega or Vega-Lite specification.
+You can configure Vega Embed with an options object passed to the [embed function](#api-reference). Options fall into four categories:
+
+- **Chart options** control the visualization (`mode`, `renderer`, `width`, `config`, `tooltip`, …) and may also be set via `usermeta.embedOptions` in the specification.
+- **Host options** control the embedding page (`editorUrl`, `sourceHeader`, `i18n`, `logger`, …) and must be passed directly by the host page. They are ignored in `usermeta.embedOptions`.
+- **Host-default options** affect the host page or set global Vega state (`loader`, `defaultStyle`, `logLevel`, `formatLocale`, `timeFormatLocale`) and are only read from `usermeta.embedOptions` when the host page has not set them.
+- **Constrained options** (`actions`, `ast`) may also be set via `usermeta.embedOptions` to tighten restrictions further, but cannot weaken restrictions set by the host page.
 
 ```js
 var opt = {

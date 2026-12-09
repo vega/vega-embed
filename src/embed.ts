@@ -29,6 +29,7 @@ import {Handler, Options as TooltipOptions} from 'vega-tooltip';
 import post from './post.js';
 import embedStyle from './style.js';
 import {Config, ExpressionFunction, Mode} from './types.js';
+import {embedOptionsFromUsermeta} from './usermeta.js';
 import {isValidEditorURL, mergeDeep} from './util.js';
 import pkg from '../package.json';
 
@@ -160,12 +161,31 @@ function isTooltipHandler(h?: boolean | TooltipOptions | TooltipHandler): h is T
 }
 
 function viewSource(source: string, sourceHeader: string, sourceFooter: string, mode: Mode) {
-  const header = `<html><head>${sourceHeader}</head><body><pre><code class="json">`;
-  const footer = `</code></pre>${sourceFooter}</body></html>`;
+  const win = window.open('');
+  if (!win) {
+    return;
+  }
 
-  const win = window.open('')!;
-  win.document.write(header + source + footer);
-  win.document.title = `${NAMES[mode]} JSON Source`;
+  // Trust boundary: only host HTML (sourceHeader/sourceFooter) is parsed as
+  // markup; the untrusted spec (`source`) is inserted as text.
+  win.opener = null;
+  const doc = win.document;
+  doc.open();
+  doc.write(`<html><head>${sourceHeader}</head><body><pre><code class="json"></code></pre></body></html>`);
+  doc.close();
+
+  const code = doc.querySelector('pre > code.json');
+  if (code) {
+    code.textContent = source;
+  } else if (doc.body) {
+    doc.body.textContent = source;
+  }
+
+  if (sourceFooter && doc.body) {
+    doc.body.appendChild(doc.createRange().createContextualFragment(sourceFooter));
+  }
+
+  doc.title = `${NAMES[mode]} JSON Source`;
 }
 
 /**
@@ -227,15 +247,6 @@ function createLoader(opts?: Loader | LoaderOptions) {
   return isLoader(opts) ? opts : vega.loader(opts);
 }
 
-function embedOptionsFromUsermeta(parsedSpec: VisualizationSpec) {
-  const opts = (parsedSpec.usermeta as any)?.embedOptions ?? {};
-  if (isString(opts.defaultStyle)) {
-    // we don't allow styles set via usermeta since it would allow injection of logic (we set the style via innerHTML)
-    opts.defaultStyle = false;
-  }
-  return opts;
-}
-
 /**
  * Embed a Vega visualization component in a web page. This function returns a promise.
  *
@@ -259,7 +270,10 @@ export default async function embed(
     parsedSpec = spec;
   }
 
-  const loadedEmbedOptions = embedOptionsFromUsermeta(parsedSpec);
+  const logger = opts.logger ?? VgLogger(vega.Warn);
+  if (opts.logLevel !== undefined) logger.level(opts.logLevel);
+
+  const loadedEmbedOptions = embedOptionsFromUsermeta(parsedSpec, opts, logger);
   const usermetaLoader = loadedEmbedOptions.loader;
 
   // either create the loader for the first time or create a new loader if the spec has new loader options
@@ -275,7 +289,7 @@ export default async function embed(
     config: mergeConfig(parsedOpts.config ?? {}, usermetaOpts.config ?? {}),
   };
 
-  return await _embed(el, parsedSpec, mergedOpts, loader);
+  return await _embed(el, parsedSpec, mergedOpts, loader, logger);
 }
 
 async function loadOpts(opt: EmbedOptions, loader: Loader): Promise<EmbedOptions<never>> {
@@ -298,8 +312,9 @@ function getRoot(el: Element) {
 async function _embed(
   el: HTMLElement | string,
   spec: VisualizationSpec,
-  opts: EmbedOptions<never> = {},
+  opts: EmbedOptions<never>,
   loader: Loader,
+  logger: Logger,
 ): Promise<Result> {
   const config = opts.theme ? mergeConfig(themes[opts.theme], opts.config ?? {}) : opts.config;
 
@@ -307,7 +322,6 @@ async function _embed(
   const i18n = {...I18N, ...opts.i18n};
 
   const renderer = opts.renderer ?? 'svg';
-  const logger = opts.logger ?? VgLogger(vega.Warn);
   if (opts.logLevel !== undefined) logger.level(opts.logLevel);
 
   const downloadFileName = opts.downloadFileName ?? 'visualization';

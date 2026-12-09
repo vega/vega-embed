@@ -639,6 +639,7 @@ test('can set loader via usermeta', async () => {
 
 test('cannot set style via usermeta', async () => {
   const el = document.createElement('div');
+  const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const result = await embed(el, {
     ...vlSpec,
     usermeta: {
@@ -648,7 +649,105 @@ test('cannot set style via usermeta', async () => {
     },
   });
   expect(result).toBeTruthy();
-  expect(result.embedOptions.defaultStyle).toBe(false);
+  expect(result.embedOptions.defaultStyle).toBeUndefined();
+  spy.mockRestore();
+});
+
+test('ignores unsupported embedOptions in usermeta', async () => {
+  const el = document.createElement('div');
+  const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const result = await embed(
+    el,
+    {
+      ...vlSpec,
+      usermeta: {
+        embedOptions: {
+          sourceHeader: '<style></style>',
+          sourceFooter: '<footer></footer>',
+          editorUrl: 'https://example.com/editor/',
+          bind: '#controls',
+          actions: true,
+          ast: false,
+        },
+      },
+    },
+    {actions: false, ast: true},
+  );
+  expect(result.embedOptions.sourceHeader).toBeUndefined();
+  expect(result.embedOptions.sourceFooter).toBeUndefined();
+  expect(result.embedOptions.editorUrl).toBeUndefined();
+  expect(result.embedOptions.bind).toBeUndefined();
+  expect(result.embedOptions.actions).toBe(false);
+  expect(result.embedOptions.ast).toBe(true);
+  spy.mockRestore();
+});
+
+test('usermeta cannot override host-set options', async () => {
+  const el = document.createElement('div');
+  const result = await embed(
+    el,
+    {
+      ...vlSpec,
+      usermeta: {
+        embedOptions: {
+          logLevel: 99,
+          defaultStyle: false,
+          loader: {target: '_blank'},
+        },
+      },
+    },
+    {logLevel: vega.None, defaultStyle: true, loader: {}},
+  );
+  expect(result.embedOptions.logLevel).toBe(vega.None);
+  expect(result.embedOptions.defaultStyle).toBe(true);
+  expect(result.embedOptions.loader).toEqual({});
+});
+
+test('can only set allowed tooltip options via usermeta', async () => {
+  const el = document.createElement('div');
+  const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const result = await embed(
+    el,
+    {
+      ...vlSpec,
+      usermeta: {
+        embedOptions: {
+          tooltip: {
+            id: 'tooltip',
+            maxDepth: 2,
+            offsetX: 'not a number',
+            position: ['top', 'left'],
+          },
+        },
+      },
+    },
+    {actions: false},
+  );
+  expect(result.embedOptions.tooltip).toEqual({maxDepth: 2, position: ['top', 'left']});
+  spy.mockRestore();
+});
+
+test('renders source view content as text', async () => {
+  const label = '<b>label</b>';
+  const el = document.createElement('div');
+  await embed(el, {
+    data: {values: [{a: label, b: 1}]},
+    mark: 'bar',
+    encoding: {x: {field: 'a', type: 'nominal'}, y: {field: 'b', type: 'quantitative'}},
+  });
+
+  const iframe = document.createElement('iframe');
+  document.body.appendChild(iframe);
+  const openSpy = vi.spyOn(window, 'open').mockReturnValue(iframe.contentWindow);
+
+  const sourceLink = [...el.querySelectorAll<HTMLAnchorElement>('.vega-actions a')].find(
+    (a) => a.text === 'View Source',
+  );
+  sourceLink?.click();
+
+  expect(iframe.contentDocument?.querySelector('pre > code.json')?.textContent).toContain(label);
+  openSpy.mockRestore();
+  iframe.remove();
 });
 
 test.each([5, {svg: 2, png: 5}, {svg: 2}, {png: 5}])('can set scaleFactor', async (scaleFactor) => {
