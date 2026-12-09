@@ -1,5 +1,16 @@
 # Changelog
 
+# [7.5.0](https://github.com/vega/vega-embed/compare/v7.4.1...v7.5.0) (2026-12-09)
+
+### Features
+
+* add a fullscreen embed action ([#1582](https://github.com/vega/vega-embed/issues/1582)) ([3d96995](https://github.com/vega/vega-embed/commit/3d96995c16358fd628c1a49f2b20354fad83fd9e))
+
+### Bug Fixes
+
+* separate embed options into chart-level options that a spec may set via `usermeta.embedOptions` and host-controlled options. Spec-provided options may not override host-set options or loosen host restrictions on `actions` and `ast` ([4d99866](https://github.com/vega/vega-embed/commit/4d99866ce2e7f450475e95808fd62e41a8d8a5de))
+* render spec in the source view as text instead of markup ([4d99866](https://github.com/vega/vega-embed/commit/4d99866ce2e7f450475e95808fd62e41a8d8a5de))
+
 ## [7.4.1](https://github.com/vega/vega-embed/compare/v7.4.0...v7.4.1) (2026-12-08)
 
 ### Bug Fixes
