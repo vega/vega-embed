@@ -14,6 +14,18 @@ const vlSpec: TopLevelSpec = {
 
 const vgSpec = compile(vlSpec).spec;
 
+const dateSpec = {
+  $schema: 'https://vega.github.io/schema/vega/v6.json',
+  data: [
+    {
+      name: 'dates',
+      format: {parse: {debut: 'utc:%Y-%m-%d'}},
+      values: [{debut: '2022-11-07'}],
+    },
+  ],
+  marks: [{type: 'text', from: {data: 'dates'}, encode: {update: {text: {field: 'debut'}}}}],
+} as VgSpec;
+
 const testLogger = logger(vega.Warn);
 
 const vlSpecCustomFunction: TopLevelSpec = {
@@ -317,6 +329,57 @@ test('can access compiled Vega', async () => {
   const result = await embed(el, vlSpec);
   expect(result.spec).toEqual(vlSpec);
   expect(result.vgSpec).toEqual(compile(vlSpec).spec);
+});
+
+test('does not mutate the input spec when Vega parses inline data', async () => {
+  const spec = structuredClone(dateSpec);
+  const el = document.createElement('div');
+  const result = await embed(el, spec);
+
+  expect(result.spec).toEqual(dateSpec);
+  expect(result.vgSpec).toEqual(dateSpec);
+});
+
+test('View Source shows the unparsed spec', async () => {
+  const el = document.createElement('div');
+  await embed(el, structuredClone(dateSpec), {defaultStyle: false});
+
+  let written = '';
+  const openSpy = vi.spyOn(window, 'open').mockReturnValue({
+    document: {
+      write: (html: string) => (written = html),
+      title: '',
+    },
+  } as any);
+  const sourceLink = Array.from(el.querySelectorAll('a')).find((a) => a.textContent === 'View Source')!;
+
+  sourceLink.click();
+
+  const source = JSON.parse(written.match(/<code class="json">([\s\S]*)<\/code>/)![1]);
+  expect(source.data[0].values[0].debut).toBe('2022-11-07');
+  openSpy.mockRestore();
+});
+
+test('Open in Vega Editor receives the unparsed spec', async () => {
+  const el = document.createElement('div');
+  await embed(el, structuredClone(dateSpec), {defaultStyle: false});
+
+  vi.useFakeTimers();
+  const postMessage = vi.fn();
+  const openSpy = vi.spyOn(window, 'open').mockReturnValue({postMessage} as any);
+
+  try {
+    const editorLink = Array.from(el.querySelectorAll('a')).find((a) => a.textContent === 'Open in Vega Editor')!;
+
+    editorLink.click();
+    vi.advanceTimersByTime(300);
+
+    const message = postMessage.mock.calls[0][0];
+    expect(JSON.parse(message.spec).data[0].values[0].debut).toBe('2022-11-07');
+  } finally {
+    openSpy.mockRestore();
+    vi.useRealTimers();
+  }
 });
 
 test('can patch Vega', async () => {
