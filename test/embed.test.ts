@@ -43,6 +43,97 @@ test('embed returns result', async () => {
   expect(result.finalize).toBeDefined();
 });
 
+test.each([false, true])('preserves parsed inline data in source and editor exports (patched: %s)', async (patched) => {
+  const el = document.createElement('div');
+  const spec: VgSpec = {
+    data: [
+      {
+        name: 'dates',
+        format: {parse: {date: 'utc:%Y-%m-%d', value: 'number'}},
+        values: [{date: '2022-11-07', value: '42'}],
+      },
+    ],
+  };
+  const result = await embed(el, spec, {
+    mode: 'vega',
+    patch: patched ? [{op: 'replace', path: '/data/0/values/0/date', value: '2022-11-08'}] : undefined,
+  });
+  const write = vi.fn();
+  const postMessage = vi.fn();
+  const editor = {document: {write}, postMessage} as unknown as Window;
+  const open = vi.spyOn(window, 'open').mockReturnValue(editor);
+  vi.useFakeTimers();
+  try {
+    expect(result.view.data('dates')[0].date).toBeInstanceOf(Date);
+    expect(result.view.data('dates')[0].value).toBe(42);
+
+    const links = Array.from(el.querySelectorAll('a'));
+    links.find((link) => link.textContent === 'View Source')!.click();
+    const source = new DOMParser().parseFromString(write.mock.calls[0][0], 'text/html');
+    expect(JSON.parse(source.querySelector('code')!.textContent!).data[0].values).toEqual([
+      {date: '2022-11-07', value: '42'},
+    ]);
+
+    links.find((link) => link.textContent === 'Open in Vega Editor')!.click();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(JSON.parse(postMessage.mock.calls[0][0].spec).data[0].values).toEqual([
+      {date: patched ? '2022-11-08' : '2022-11-07', value: '42'},
+    ]);
+  } finally {
+    vi.useRealTimers();
+    open.mockRestore();
+    result.finalize();
+  }
+});
+
+test('preserves parsed inline data in compiled Vega exports', async () => {
+  const el = document.createElement('div');
+  const spec: TopLevelSpec = {
+    data: {values: [{date: '2022-11-07'}], format: {parse: {date: 'utc:%Y-%m-%d'}}},
+    mark: 'point',
+    encoding: {x: {field: 'date', type: 'temporal'}},
+  };
+  const result = await embed(el, spec);
+  const write = vi.fn();
+  const open = vi.spyOn(window, 'open').mockReturnValue({document: {write}} as unknown as Window);
+  try {
+    Array.from(el.querySelectorAll('a'))
+      .find((link) => link.textContent === 'View Compiled Vega')!
+      .click();
+    const source = new DOMParser().parseFromString(write.mock.calls[0][0], 'text/html');
+    const compiled = JSON.parse(source.querySelector('code')!.textContent!);
+    expect(compiled.data.find((data: any) => data.values).values).toEqual([{date: '2022-11-07'}]);
+  } finally {
+    open.mockRestore();
+    result.finalize();
+  }
+});
+
+test.each([false, {source: false, compiled: false, editor: false}, true])(
+  'can render with cyclic metadata (%j)',
+  async (actions) => {
+    const metadata: Record<string, unknown> = {callback: () => {}};
+    metadata.self = metadata;
+    const result = await embed(document.createElement('div'), {...vgSpec, usermeta: metadata}, {actions});
+    expect(result.spec.usermeta).toBe(metadata);
+    result.finalize();
+  },
+);
+
+test('does not serialize the spec for an invalid editor-only action', async () => {
+  const metadata = {toJSON: vi.fn(() => ({}))};
+  const result = await embed(
+    document.createElement('div'),
+    {...vgSpec, usermeta: metadata},
+    {
+      actions: {export: false, source: false, compiled: false, editor: true},
+      editorUrl: 'javascript:alert(1)',
+    },
+  );
+  expect(metadata.toJSON).not.toHaveBeenCalled();
+  result.finalize();
+});
+
 test('can change renderer to SVG', async () => {
   const el = document.createElement('div');
   await embed(el, vlSpec, {renderer: 'svg'});
