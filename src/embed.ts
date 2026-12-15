@@ -403,7 +403,10 @@ async function _embed(
 
   // Do not apply the config to Vega when we have already applied it to Vega-Lite.
   // This call may throw an Error if parsing fails.
-  const runtime = vega.parse(vgSpec, mode === 'vega-lite' ? {} : (config as VgConfig), {ast});
+  // Vega mutates inline data values while parsing (e.g. it parses date strings
+  // into Date objects). Parse a copy so the input spec stays pristine for the
+  // "View Source", "View Compiled" and "Open in Vega Editor" actions.
+  const runtime = vega.parse(structuredClone(vgSpec), mode === 'vega-lite' ? {} : (config as VgConfig), {ast});
 
   const view = new (opts.viewClass || vega.View)(runtime, {
     loader,
