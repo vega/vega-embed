@@ -462,10 +462,11 @@ async function _embed(
 
   await view.initialize(container, opts.bind).runAsync();
 
-  let documentClickHandler: ((this: Document, ev: MouseEvent) => void) | undefined;
-  let cleanupFullscreenAction: (() => void) | undefined;
+  let cleanupActions: (() => void) | undefined;
 
   if (actions !== false) {
+    let documentClickHandler: ((this: Document, ev: MouseEvent) => void) | undefined;
+    let cleanupFullscreenAction: (() => void) | undefined;
     const details =
       opts.defaultStyle !== false || opts.forceActionsMenu ? document.createElement('details') : undefined;
     let summary: HTMLElement | undefined;
@@ -491,6 +492,7 @@ async function _embed(
     const ctrl = document.createElement('div');
     (details ?? element).append(ctrl);
     ctrl.classList.add('vega-actions');
+    const actionMenu = details ?? ctrl;
 
     // add 'Export' action
     if (actions === true || actions.export !== false) {
@@ -563,7 +565,6 @@ async function _embed(
       closeButton.hidden = true;
       element.append(closeButton);
 
-      const actionMenu = details ?? ctrl;
       const {style} = element as HTMLElement;
       const initialBackground = style.background;
       const isFullscreen = () => {
@@ -632,13 +633,21 @@ async function _embed(
 
       ctrl.append(editorLink);
     }
+
+    cleanupActions = () => {
+      if (documentClickHandler) {
+        document.removeEventListener('click', documentClickHandler);
+      }
+      cleanupFullscreenAction?.();
+      if (actionMenu.parentElement === element) {
+        actionMenu.remove();
+        element.classList.remove('has-actions');
+      }
+    };
   }
 
   function finalize() {
-    if (documentClickHandler) {
-      document.removeEventListener('click', documentClickHandler);
-    }
-    cleanupFullscreenAction?.();
+    cleanupActions?.();
     view.finalize();
   }
 

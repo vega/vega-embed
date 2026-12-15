@@ -4,7 +4,7 @@ import {expressionInterpreter} from 'vega-interpreter';
 import * as vl from 'vega-lite';
 import {compile, TopLevelSpec} from 'vega-lite';
 import {expect, test, vi} from 'vitest';
-import embed, {guessMode, Mode} from '../src/embed';
+import embed, {guessMode, Mode} from '../src/embed.js';
 
 const vlSpec: TopLevelSpec = {
   data: {values: [1, 2, 3]},
@@ -61,6 +61,34 @@ test('creates default actions for Vega-Lite', async () => {
   expect(el.children[1].tagName).toBe('DETAILS');
   expect(el.children[1].children[1].classList[0]).toBe('vega-actions');
   expect(el.children[1].children[1].childElementCount).toBe(5);
+});
+
+test.each([true, false])(
+  'finalize removes the action menu but keeps the chart (defaultStyle: %s)',
+  async (defaultStyle) => {
+    const el = document.createElement('div');
+    const {finalize} = await embed(el, vlSpec, {defaultStyle});
+    const chart = el.querySelector('.chart-wrapper svg');
+    expect(chart).not.toBeNull();
+    expect(el.querySelector('.vega-actions a')).not.toBeNull();
+
+    finalize();
+
+    expect(el.querySelector('details, .vega-actions')).toBeNull();
+    expect(el.classList).not.toContain('has-actions');
+    expect(el.querySelector('.chart-wrapper svg')).toBe(chart);
+  },
+);
+
+test('finalize keeps the action menu of a newer embed', async () => {
+  const el = document.createElement('div');
+  const first = await embed(el, vlSpec);
+  const second = await embed(el, vlSpec);
+  first.finalize();
+
+  expect(el.classList).toContain('has-actions');
+  expect(el.querySelector('.vega-actions a')).not.toBeNull();
+  second.finalize();
 });
 
 test('creates all actions for Vega-Lite', async () => {
