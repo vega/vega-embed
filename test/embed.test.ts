@@ -92,7 +92,7 @@ test.each([
   {defaultStyle: false, actions: true, count: 5},
   {defaultStyle: true, actions: {export: false, compiled: false, fullscreen: false, editor: false}, count: 1},
 ])(
-  'finalize removes action link listeners (defaultStyle: $defaultStyle, links: $count)',
+  'finalize removes actions and their listeners (defaultStyle: $defaultStyle, links: $count)',
   async ({defaultStyle, actions, count}) => {
     const el = document.createElement('div');
     const {view, finalize} = await embed(el, vlSpec, {defaultStyle, actions});
@@ -103,6 +103,9 @@ test.each([
 
     try {
       finalize();
+      expect(el.querySelector('details, .vega-actions')).toBeNull();
+      expect(el.classList.contains('has-actions')).toBe(false);
+      expect(el.querySelector('.chart-wrapper svg')).not.toBeNull();
       for (const link of links) {
         link.dispatchEvent(new MouseEvent('mousedown'));
         link.click();
@@ -115,6 +118,17 @@ test.each([
     }
   },
 );
+
+test('finalizing a previous embed preserves the new actions in the same element', async () => {
+  const el = document.createElement('div');
+  const previous = await embed(el, vlSpec);
+  const current = await embed(el, vlSpec);
+
+  previous.finalize();
+  expect(el.classList.contains('has-actions')).toBe(true);
+  expect(el.querySelector('.vega-actions')).not.toBeNull();
+  current.finalize();
+});
 
 test.each([true, false])('shows a close button only while fullscreen (defaultStyle: %s)', async (defaultStyle) => {
   const el = document.createElement('div');
@@ -190,8 +204,9 @@ test.each([true, false])('shows a close button only while fullscreen (defaultSty
     finalize();
     expect(exitFullscreen).toHaveBeenCalledTimes(2);
     expect(el.querySelector('.vega-fullscreen-close')).toBeNull();
+    expect(el.contains(menu)).toBe(false);
     setFullscreen(el);
-    expect(menu.hidden).toBe(false);
+    expect(el.style.background).toBe('');
 
     const {finalize: finalizeDisabled} = await embed(el, vlSpec, {actions: {fullscreen: false}});
     expect(el.querySelector('.vega-fullscreen')).toBeNull();

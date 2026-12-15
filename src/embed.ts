@@ -152,7 +152,7 @@ export interface Result {
   /** The Vega-Embed options. */
   embedOptions: EmbedOptions;
 
-  /** Removes references to unwanted behaviors and memory leaks. Calls Vega's `view.finalize`.  */
+  /** Removes the action controls and their listeners, then calls Vega's `view.finalize`. */
   finalize: () => void;
 }
 
@@ -462,11 +462,10 @@ async function _embed(
 
   await view.initialize(container, opts.bind).runAsync();
 
-  let actionController: AbortController | undefined;
-  let cleanupFullscreenAction: (() => void) | undefined;
+  let cleanupActions: (() => void) | undefined;
 
   if (actions !== false) {
-    actionController = new AbortController();
+    const actionController = new AbortController();
     const {signal} = actionController;
     const details =
       opts.defaultStyle !== false || opts.forceActionsMenu ? document.createElement('details') : undefined;
@@ -493,6 +492,17 @@ async function _embed(
     const ctrl = document.createElement('div');
     (details ?? element).append(ctrl);
     ctrl.classList.add('vega-actions');
+
+    const actionMenu = details ?? ctrl;
+    let cleanupFullscreenAction: (() => void) | undefined;
+    cleanupActions = () => {
+      actionController.abort();
+      cleanupFullscreenAction?.();
+      if (actionMenu.parentNode === element) {
+        element.classList.remove('has-actions');
+      }
+      actionMenu.remove();
+    };
 
     // add 'Export' action
     if (actions === true || actions.export !== false) {
@@ -567,7 +577,6 @@ async function _embed(
       closeButton.hidden = true;
       element.append(closeButton);
 
-      const actionMenu = details ?? ctrl;
       const {style} = element as HTMLElement;
       const initialBackground = style.background;
       const isFullscreen = () => {
@@ -602,7 +611,6 @@ async function _embed(
       ownerDocument.addEventListener('fullscreenchange', updateFullscreenActions, {signal});
       updateFullscreenActions();
       cleanupFullscreenAction = () => {
-        actionMenu.hidden = false;
         style.background = initialBackground;
         closeButton.remove();
         void exitFullscreen();
@@ -636,8 +644,7 @@ async function _embed(
   }
 
   function finalize() {
-    actionController?.abort();
-    cleanupFullscreenAction?.();
+    cleanupActions?.();
     view.finalize();
   }
 

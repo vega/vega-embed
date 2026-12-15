@@ -87,7 +87,7 @@ Returns a [Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Refe
 | `view` | String | The instantiated [Vega `View` instance](https://github.com/vega/vega-view#vega-view). |
 | `spec` | Object | A copy of the parsed JSON Vega or Vega-Lite spec. |
 | `vgSpec` | Object | The compiled Vega spec. |
-| `finalize` | Function | Call this method when the embed or view is no longer needed. It removes Vega-Embed's event listeners, including those on the action links, and calls [`view.finalize`](https://vega.github.io/vega/docs/api/view/#view_finalize) to stop timers and remove external event listeners. The chart stays in the DOM, but its actions are no longer active. |
+| `finalize` | Function | Call this method when the embed or view is no longer needed. It removes the action controls and their listeners, then calls [`view.finalize`](https://vega.github.io/vega/docs/api/view/#view_finalize) to stop timers and remove external event listeners. The rendered chart stays in the DOM. |
 
 The `embed` function accepts the following arguments:
 
