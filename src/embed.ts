@@ -462,10 +462,12 @@ async function _embed(
 
   await view.initialize(container, opts.bind).runAsync();
 
-  let documentClickHandler: ((this: Document, ev: MouseEvent) => void) | undefined;
+  let actionController: AbortController | undefined;
   let cleanupFullscreenAction: (() => void) | undefined;
 
   if (actions !== false) {
+    actionController = new AbortController();
+    const {signal} = actionController;
     const details =
       opts.defaultStyle !== false || opts.forceActionsMenu ? document.createElement('details') : undefined;
     let summary: HTMLElement | undefined;
@@ -480,12 +482,12 @@ async function _embed(
 
       details.append(summary);
 
-      documentClickHandler = (ev: MouseEvent) => {
+      const documentClickHandler = (ev: MouseEvent) => {
         if (!ev.composedPath().includes(details)) {
           details.removeAttribute('open');
         }
       };
-      document.addEventListener('click', documentClickHandler);
+      document.addEventListener('click', documentClickHandler, {signal});
     }
 
     const ctrl = document.createElement('div');
@@ -505,11 +507,11 @@ async function _embed(
           exportLink.target = '_blank';
           exportLink.download = `${downloadFileName}.${ext}`;
           // add link on mousedown so that it's correct when the click happens
-          exportLink.addEventListener('mousedown', async function (this, e) {
+          const prepareDownload = async (e: MouseEvent) => {
             e.preventDefault();
-            const url = await view.toImageURL(ext, scaleFactor);
-            this.href = url;
-          });
+            exportLink.href = await view.toImageURL(ext, scaleFactor);
+          };
+          exportLink.addEventListener('mousedown', prepareDownload, {signal});
 
           ctrl.append(exportLink);
         }
@@ -522,10 +524,11 @@ async function _embed(
 
       viewSourceLink.text = i18n.SOURCE_ACTION;
       viewSourceLink.href = '#';
-      viewSourceLink.addEventListener('click', function (this, e) {
+      const showSource = (e: MouseEvent) => {
         viewSource(stringify(spec), opts.sourceHeader ?? '', opts.sourceFooter ?? '', mode);
         e.preventDefault();
-      });
+      };
+      viewSourceLink.addEventListener('click', showSource, {signal});
 
       ctrl.append(viewSourceLink);
     }
@@ -536,10 +539,11 @@ async function _embed(
 
       compileLink.text = i18n.COMPILED_ACTION;
       compileLink.href = '#';
-      compileLink.addEventListener('click', function (this, e) {
+      const showCompiled = (e: MouseEvent) => {
         viewSource(stringify(vgSpec), opts.sourceHeader ?? '', opts.sourceFooter ?? '', 'vega');
         e.preventDefault();
-      });
+      };
+      compileLink.addEventListener('click', showCompiled, {signal});
 
       ctrl.append(compileLink);
     }
@@ -591,17 +595,13 @@ async function _embed(
           logger.warn('Could not change fullscreen mode:', error);
         }
       };
-      const enterFullscreen = () => changeFullscreen(true);
       const exitFullscreen = () => changeFullscreen(false);
 
-      fullscreenButton.addEventListener('click', enterFullscreen);
-      closeButton.addEventListener('click', exitFullscreen);
-      ownerDocument.addEventListener('fullscreenchange', updateFullscreenActions);
+      fullscreenButton.addEventListener('click', () => changeFullscreen(true), {signal});
+      closeButton.addEventListener('click', exitFullscreen, {signal});
+      ownerDocument.addEventListener('fullscreenchange', updateFullscreenActions, {signal});
       updateFullscreenActions();
       cleanupFullscreenAction = () => {
-        fullscreenButton.removeEventListener('click', enterFullscreen);
-        closeButton.removeEventListener('click', exitFullscreen);
-        ownerDocument.removeEventListener('fullscreenchange', updateFullscreenActions);
         actionMenu.hidden = false;
         style.background = initialBackground;
         closeButton.remove();
@@ -620,7 +620,7 @@ async function _embed(
 
       editorLink.text = i18n.EDITOR_ACTION;
       editorLink.href = '#';
-      editorLink.addEventListener('click', function (this, e) {
+      const openEditor = (e: MouseEvent) => {
         post(window, editorUrl, {
           config: config as Config,
           mode: patch ? 'vega' : mode,
@@ -628,16 +628,15 @@ async function _embed(
           spec: stringify(patch ? vgSpec : spec),
         });
         e.preventDefault();
-      });
+      };
+      editorLink.addEventListener('click', openEditor, {signal});
 
       ctrl.append(editorLink);
     }
   }
 
   function finalize() {
-    if (documentClickHandler) {
-      document.removeEventListener('click', documentClickHandler);
-    }
+    actionController?.abort();
     cleanupFullscreenAction?.();
     view.finalize();
   }

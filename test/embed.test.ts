@@ -4,7 +4,7 @@ import {expressionInterpreter} from 'vega-interpreter';
 import * as vl from 'vega-lite';
 import {compile, TopLevelSpec} from 'vega-lite';
 import {expect, test, vi} from 'vitest';
-import embed, {guessMode, Mode} from '../src/embed';
+import embed, {guessMode, Mode} from '../src/embed.js';
 
 const vlSpec: TopLevelSpec = {
   data: {values: [1, 2, 3]},
@@ -86,6 +86,35 @@ test('can disable export actions', async () => {
   await embed(el, vlSpec, {actions: {export: {svg: false}}});
   expect(el.children[1].children[1].childElementCount).toBe(4);
 });
+
+test.each([
+  {defaultStyle: true, actions: true, count: 5},
+  {defaultStyle: false, actions: true, count: 5},
+  {defaultStyle: true, actions: {export: false, compiled: false, fullscreen: false, editor: false}, count: 1},
+])(
+  'finalize removes action link listeners (defaultStyle: $defaultStyle, links: $count)',
+  async ({defaultStyle, actions, count}) => {
+    const el = document.createElement('div');
+    const {view, finalize} = await embed(el, vlSpec, {defaultStyle, actions});
+    const links = el.querySelectorAll<HTMLAnchorElement>('.vega-actions a');
+    expect(links).toHaveLength(count);
+    const toImageURL = vi.spyOn(view, 'toImageURL').mockResolvedValue('data:,');
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+
+    try {
+      finalize();
+      for (const link of links) {
+        link.dispatchEvent(new MouseEvent('mousedown'));
+        link.click();
+      }
+      expect(toImageURL).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      open.mockRestore();
+      toImageURL.mockRestore();
+    }
+  },
+);
 
 test.each([true, false])('shows a close button only while fullscreen (defaultStyle: %s)', async (defaultStyle) => {
   const el = document.createElement('div');
