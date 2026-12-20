@@ -1,5 +1,28 @@
 # Changelog
 
+# [8.0.0](https://github.com/vega/vega-embed/compare/v7.5.0...v8.0.0) (2026-12-20)
+
+* feat!: adopt built-in embed stylesheets by default for strict CSP (#1580), closes [#1580](https://github.com/vega/vega-embed/issues/1580)
+
+### Bug Fixes
+
+* remove action link listeners when finalizing an embed ([#1593](https://github.com/vega/vega-embed/issues/1593)) ([8c20776](https://github.com/vega/vega-embed/commit/8c207768a01752ea235b17638cd75ae876897830))
+
+### BREAKING CHANGES
+
+* Load custom CSS on the page and set defaultStyle to false. Set forceActionsMenu to true to retain the actions menu.
+
+  * fix: use Vega-Tooltip 2.0.1 for CSP support and published types
+
+  ---------
+* On supporting browsers the built-in styles no longer create a vega-embed-style element. Adopted styles follow page styles, so overrides may require more specific selectors.
+
+  * docs: explain current stylesheet behavior under strict CSP
+
+  * refactor: use only constructed stylesheets for built-in embed styles
+
+  * feat!: use a boolean defaultStyle option and leave custom CSS to the host
+
 # [7.5.0](https://github.com/vega/vega-embed/compare/v7.4.1...v7.5.0) (2026-12-09)
 
 ### Features
