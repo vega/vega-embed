@@ -1,6 +1,6 @@
 # Vega-Embed
 
-[![npm version](https://img.shields.io/npm/v/vega-embed.svg)](https://www.npmjs.com/package/vega-embed) [![](https://data.jsdelivr.com/v1/package/npm/vega-embed/badge?style=rounded)](https://www.jsdelivr.com/package/npm/vega-embed) [![Build Status](https://github.com/vega/vega-embed/workflows/Test/badge.svg)](https://github.com/vega/vega-embed/actions) [![codecov](https://codecov.io/gh/vega/vega-embed/branch/master/graph/badge.svg)](https://codecov.io/gh/vega/vega-embed) [![code style: prettier](https://img.shields.io/badge/code_style-prettier-ff69b4.svg?style=rounded)](https://github.com/prettier/prettier)
+[![npm version](https://img.shields.io/npm/v/vega-embed.svg)](https://www.npmjs.com/package/vega-embed) [![vega-embed on jsDelivr](https://data.jsdelivr.com/v1/package/npm/vega-embed/badge?style=rounded)](https://www.jsdelivr.com/package/npm/vega-embed) [![Build Status](https://github.com/vega/vega-embed/workflows/Test/badge.svg)](https://github.com/vega/vega-embed/actions) [![codecov](https://codecov.io/gh/vega/vega-embed/branch/master/graph/badge.svg)](https://codecov.io/gh/vega/vega-embed) [![code style: prettier](https://img.shields.io/badge/code_style-prettier-ff69b4.svg?style=rounded)](https://github.com/prettier/prettier)
 
 [Vega-Embed](http://github.com/vega/vega-embed) makes it easy to embed interactive [Vega](https://vega.github.io/vega) and [Vega-Lite](https://vega.github.io/vega-lite) views into web pages. With Vega Embed, you can:
 
@@ -10,9 +10,9 @@
 - Includes [Vega Tooltip](https://github.com/vega/vega-tooltip).
 - Includes [Vega Themes](https://github.com/vega/vega-themes). **Experimental: themes are not stable yet**
 
-**Vega-Lite works well with [Observable](https://beta.observablehq.com/). Learn how to use it in [our example notebook](https://beta.observablehq.com/@domoritz/hello-vega-embed).**
+**Vega-Lite works well with [Observable](https://observablehq.com/). See the [Observable example](#in-observable) below.**
 
-<img src="embed.gif" width="500">
+<img alt="Embedded bar chart for categories A through J with the actions menu in the upper right" src="embed.gif" width="500">
 
 ## Basic Examples
 
@@ -63,11 +63,20 @@ console.log(result.view);
 
 ### In Observable
 
-You can require embed with `embed = require('vega-embed@6')` and then embed a chart with `viewof view = embed(...)`. Check the [our example notebook](https://beta.observablehq.com/@domoritz/hello-vega-embed) for more details.
+In an [Observable notebook](https://observablehq.com/@observablehq/notebooks-system-guide), import `container` and display the element that it returns. When Observable removes the cell's output, for example because the cell runs again, Vega-Embed finalizes the chart and removes its listeners.
+
+```js
+import {container} from 'npm:vega-embed@7';
+
+const spec = 'https://vega.github.io/vega/examples/bar-chart.vg.json';
+display(await container(spec));
+```
+
+In classic Observable notebooks, use `embed = require('vega-embed@7')` and then `viewof view = embed(spec)`.
 
 ## API Reference
 
-When using a `script` tag, the default export of Vega-Embed is a wrapper function that automatically chooses between [`embed`](#embed) and [`container`](#container) based on the provided arguments. Vega-Embed provides this convenience for imports in interactive environments like [Observable](https://www.observablehq.com/). When using the Vega-Embed npm package, the default export is the [`embed`](#embed) function.
+The ES module exports [`embed`](#embed) as the default export and [`container`](#container) as a named export. When you load Vega-Embed with a `script` tag, the global `vegaEmbed` function is a wrapper that chooses between [`embed`](#embed) and [`container`](#container) based on the arguments. This is convenient in interactive environments such as classic [Observable](https://observablehq.com/) notebooks.
 
 <a href="#embed" name="embed">#</a> <b>embed</b>(<i>el</i>, <i>spec</i>[, <i>opt</i>]) [<>](https://github.com/vega/vega-embed/blob/master/src/embed.ts 'Source')
 
@@ -78,7 +87,7 @@ Returns a [Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Refe
 | `view` | String | The instantiated [Vega `View` instance](https://github.com/vega/vega-view#vega-view). |
 | `spec` | Object | A copy of the parsed JSON Vega or Vega-Lite spec. |
 | `vgSpec` | Object | The compiled Vega spec. |
-| `finalize` | Function | A method to prepare embed to be removed. To prevent unwanted behaviors and memory leaks, this method unregisters any timers and removes any event listeners the visualization has registered on external DOM elements. Applications should invoke this method when a Embed or the View instance is no longer needed. This method calls [`view.finalize`](https://vega.github.io/vega/docs/api/view/#view_finalize). |
+| `finalize` | Function | Call this method when the embed or view is no longer needed. It removes the action controls and their listeners, then calls [`view.finalize`](https://vega.github.io/vega/docs/api/view/#view_finalize) to stop timers and remove external event listeners. The rendered chart stays in the DOM. |
 
 The `embed` function accepts the following arguments:
 
@@ -92,7 +101,7 @@ _Note: Internet Explorer does not support [the ES6 Promise](https://developer.mo
 
 <a href="#container" name="container">#</a> <b>container</b>(<i>spec</i>[, <i>opt</i>]) [<>](https://github.com/vega/vega-embed/blob/master/src/container.ts 'Source')
 
-Returns a [Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise)\* that resolves to an HTML element with the [Vega `View` instance](https://github.com/vega/vega-view#vega-view) as the `value` property. The function is designed to work with [Observable](https://observablehq.com/). The `container` function accepts the following arguments:
+Returns a [Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise)\* that resolves to an HTML element with the [Vega `View` instance](https://github.com/vega/vega-view#vega-view) as the `value` property. The function is designed to work with [Observable](https://observablehq.com/). When the element is removed from the document, Vega-Embed calls `finalize` on the embedded chart. If you attach the element again in the same task, for example to put it in a layout, the chart stays live. The `container` function accepts the following arguments:
 
 | Property | Type | Description |
 | :-- | :-- | :-- |
@@ -101,7 +110,12 @@ Returns a [Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Refe
 
 ### Options
 
-You can configure Vega Embed with an options object. You can pass options as an argument to the [embed function](#api-reference) or as `usermeta.embedOptions` as part of the Vega or Vega-Lite specification.
+You can configure Vega Embed with an options object passed to the [embed function](#api-reference). Options fall into four categories:
+
+- **Chart options** control the visualization (`mode`, `renderer`, `width`, `config`, `tooltip`, …) and may also be set via `usermeta.embedOptions` in the specification.
+- **Host options** control the embedding page (`editorUrl`, `sourceHeader`, `i18n`, `logger`, …) and must be passed directly by the host page. They are ignored in `usermeta.embedOptions`.
+- **Host-default options** affect the host page or set global Vega state (`loader`, `defaultStyle`, `logLevel`, `formatLocale`, `timeFormatLocale`) and are only read from `usermeta.embedOptions` when the host page has not set them.
+- **Constrained options** (`actions`, `ast`) may also be set via `usermeta.embedOptions` to tighten restrictions further, but cannot weaken restrictions set by the host page.
 
 ```js
 var opt = {
@@ -111,6 +125,7 @@ var opt = {
   theme: ...,
 
   defaultStyle: ...,
+  useAdoptedStyleSheets: ...,
 
   bind: ...,
 
@@ -132,6 +147,7 @@ var opt = {
     export: ...,
     source: ...,
     compiled: ...,
+    fullscreen: ...,
     editor: ...
   },
 
@@ -159,6 +175,8 @@ var opt = {
   i18n: {
     COMPILED_ACTION: ...,
     EDITOR_ACTION: ...,
+    EXIT_FULLSCREEN_ACTION: ...,
+    FULLSCREEN_ACTION: ...,
     PNG_ACTION: ...,
     SOURCE_ACTION: ...,
     SVG_ACTION: ...
@@ -172,6 +190,7 @@ var opt = {
 | `config` | String / Object | _String_ : A URL string from which to load a [Vega](https://vega.github.io/vega/docs/config/)/[Vega-Lite](https://vega.github.io/vega-lite/docs/config.html) or [Vega-Lite](https://vega.github.io/vega-lite/docs/config.html) configuration file. This URL will be subject to standard browser security restrictions. Typically this URL will point to a file on the same host and port number as the web page itself. <br> _Object_ : A Vega/Vega-Lite configuration as a parsed JSON object to override the default configuration options. |
 | `theme` | String | If specified, tells Vega-Embed use the theme from [Vega Themes](https://github.com/vega/vega-themes). **Experimental: we may update themes with minor version updates of Vega-Embed.** |
 | `defaultStyle` | Boolean or String | If set to `true` (default), the embed actions are shown in a menu. Set to `false` to use simple links. Provide a string to set the style sheet (not supported in usermeta). |
+| `useAdoptedStyleSheets` | Boolean | Set to `true` on pages that block inline styles to install the built-in styles as constructed stylesheets. Defaults to `false`. The host page must set this option directly. The built-in tooltip handler receives the same option. |
 | `forceActionsMenu` | Boolean | If set to `true`, the embed actions are shown in a menu like they would be if the `defaultStyle` option were truthy. This can be useful when setting `defaultStyle` to `false` and defining menu styles in the parent application. |
 | `bind` | String or Element | The element that should contain any input elements bound to signals. |
 | `renderer` | String | The renderer to use for the view. One of `"canvas"` or `"svg"` (default). See [Vega docs](https://vega.github.io/vega/docs/api/view/#view_renderer) for details. May be a custom value if passing your own `viewClass` option. |
@@ -183,7 +202,7 @@ var opt = {
 | `width` | Number | Sets the view width in pixels. See [Vega docs](https://vega.github.io/vega/docs/api/view/#view_width) for details. Note that Vega-Lite overrides this option. |
 | `height` | Number | Sets the view height in pixels. See [Vega docs](https://vega.github.io/vega/docs/api/view/#view_height) for details. Note that Vega-Lite overrides this option. |
 | `padding` | Number / Object | Sets the view padding in pixels. See [Vega docs](https://vega.github.io/vega/docs/api/view/#view_padding) for details. |
-| `actions` | Boolean / Object | Determines if action links ("Export as PNG/SVG", "View Source", "View Vega" (only for Vega-Lite), "Open in Vega Editor") are included with the embedded view. If the value is `true`, all action links will be shown and none if the value is `false`. This property can take a key-value mapping object that maps keys (`export`, `source`, `compiled`, `editor`) to boolean values for determining if each action link should be shown. By default, `export`, `source`, and `editor` are true and `compiled` is false. These defaults can be overridden: for example, if `actions` is `{export: false, source: true}`, the embedded visualization will have two links – "View Source" and "Open in Vega Editor". The `export` property can take a key-value mapping object that maps keys (svg, png) to boolean values for determining if each export action link should be shown. By default, `svg` and `png` are true. |
+| `actions` | Boolean / Object | Controls the actions shown with the embedded view. By default, all available actions are shown. Set `actions` to `false` to hide them all, or override individual actions using the `export`, `source`, `compiled`, `fullscreen`, and `editor` keys. The compiled Vega action is available for Vega-Lite charts. The `export` option also accepts an object with `svg` and `png` keys, which both default to `true`. |
 | `scaleFactor` | Number / Object | _Number_: The number by which to multiply the width and height (default `1`) of an exported PNG or SVG image. <br> _Object_: The different multipliers for each format (`{ svg: <Number>, png: <Number> }`). If one of the formats is omitted, the default value is used. |
 | `editorUrl` | String | The URL at which to open embedded Vega specs in a Vega editor. Defaults to `"http://vega.github.io/editor/"`. Internally, Vega-Embed uses [HTML5 postMessage](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage) to pass the specification information to the editor. |
 | `sourceHeader` | String | HTML to inject into the `head` tag of the page generated by the "View Source" and "View Vega" action link. For example, this can be used to add code for [syntax highlighting](https://highlightjs.org/). |
@@ -197,6 +216,10 @@ var opt = {
 | `ast` | Boolean | Generate an [Abstract Syntax Tree (AST)](https://en.wikipedia.org/wiki/Abstract_syntax_tree) instead of expressions and use an interpreter instead of native evaluation. While the interpreter is slower, it adds support for Vega expressions that are [Content Security Policy (CSP)](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP)-compliant. |
 | `expr` | Object | Custom Vega Expression interpreter. |
 | `viewClass` | Class | Class which extends [Vega `View`](https://vega.github.io/vega/docs/api/view/#view) for custom rendering. |
+
+Set `useAdoptedStyleSheets` consistently from the first embed in each document or shadow root. Adopted styles come after the page's style elements, so overrides may need more specific selectors. Custom `defaultStyle` strings still use a style element to preserve `@import` rules. Environments without stylesheet adoption also use style elements. Both cases require a policy that allows those styles.
+
+**View Fullscreen** appears by default where the browser allows fullscreen. In fullscreen, a **Close** button replaces the actions menu. Set `actions: {fullscreen: false}` to hide the fullscreen action. Set `i18n.FULLSCREEN_ACTION` and `i18n.EXIT_FULLSCREEN_ACTION` to customize the button labels.
 
 ## Common questions
 

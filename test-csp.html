@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta http-equiv="Content-Security-Policy" content="default-src https://cdn.jsdelivr.net/ 'self' 'unsafe-inline'" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src https://cdn.jsdelivr.net/ 'self' 'unsafe-inline'; style-src 'self'"
+    />
     <title>Vega-Embed for Vega-Lite</title>
 
     <script src="https://cdn.jsdelivr.net/npm/vega@6"></script>
@@ -16,7 +19,7 @@
     <script>
       async function run() {
         const spec = {
-          $schema: 'https://vega.github.io/schema/vega-lite/v4.json',
+          $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
           data: {
             values: [
               {a: 'A', b: 28},
@@ -39,6 +42,7 @@
 
         const result = await vegaEmbed('#vis', spec, {
           ast: true,
+          useAdoptedStyleSheets: true,
         });
       }
       run();

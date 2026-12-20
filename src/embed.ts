@@ -29,6 +29,7 @@ import {Handler, Options as TooltipOptions} from 'vega-tooltip';
 import post from './post.js';
 import embedStyle from './style.js';
 import {Config, ExpressionFunction, Mode} from './types.js';
+import {embedOptionsFromUsermeta} from './usermeta.js';
 import {isValidEditorURL, mergeDeep} from './util.js';
 import pkg from '../package.json';
 
@@ -49,10 +50,17 @@ export interface Actions {
   export?: boolean | {svg?: boolean; png?: boolean};
   source?: boolean;
   compiled?: boolean;
+  fullscreen?: boolean;
   editor?: boolean;
 }
 
-export const DEFAULT_ACTIONS = {export: {svg: true, png: true}, source: true, compiled: true, editor: true};
+export const DEFAULT_ACTIONS = {
+  export: {svg: true, png: true},
+  source: true,
+  compiled: true,
+  fullscreen: true,
+  editor: true,
+};
 
 export interface Hover {
   hoverSet?: EncodeEntryName;
@@ -65,6 +73,8 @@ const I18N = {
   CLICK_TO_VIEW_ACTIONS: 'Click to view actions',
   COMPILED_ACTION: 'View Compiled Vega',
   EDITOR_ACTION: 'Open in Vega Editor',
+  EXIT_FULLSCREEN_ACTION: 'Close',
+  FULLSCREEN_ACTION: 'View Fullscreen',
   PNG_ACTION: 'Save as PNG',
   SOURCE_ACTION: 'View Source',
   SVG_ACTION: 'Save as SVG',
@@ -76,6 +86,8 @@ export interface EmbedOptions<S = string, R = Renderers> {
   mode?: Mode;
   theme?: keyof Omit<typeof themes, 'version'>;
   defaultStyle?: boolean | string;
+  /** Use constructed stylesheets for the built-in embed and tooltip styles. */
+  useAdoptedStyleSheets?: boolean;
   logLevel?: number;
   logger?: Logger;
   loader?: Loader | LoaderOptions;
@@ -142,7 +154,7 @@ export interface Result {
   /** The Vega-Embed options. */
   embedOptions: EmbedOptions;
 
-  /** Removes references to unwanted behaviors and memory leaks. Calls Vega's `view.finalize`.  */
+  /** Removes the action controls and their listeners, then calls Vega's `view.finalize`. */
   finalize: () => void;
 }
 
@@ -151,12 +163,31 @@ function isTooltipHandler(h?: boolean | TooltipOptions | TooltipHandler): h is T
 }
 
 function viewSource(source: string, sourceHeader: string, sourceFooter: string, mode: Mode) {
-  const header = `<html><head>${sourceHeader}</head><body><pre><code class="json">`;
-  const footer = `</code></pre>${sourceFooter}</body></html>`;
+  const win = window.open('');
+  if (!win) {
+    return;
+  }
 
-  const win = window.open('')!;
-  win.document.write(header + source + footer);
-  win.document.title = `${NAMES[mode]} JSON Source`;
+  // Trust boundary: only host HTML (sourceHeader/sourceFooter) is parsed as
+  // markup; the untrusted spec (`source`) is inserted as text.
+  win.opener = null;
+  const doc = win.document;
+  doc.open();
+  doc.write(`<html><head>${sourceHeader}</head><body><pre><code class="json"></code></pre></body></html>`);
+  doc.close();
+
+  const code = doc.querySelector('pre > code.json');
+  if (code) {
+    code.textContent = source;
+  } else if (doc.body) {
+    doc.body.textContent = source;
+  }
+
+  if (sourceFooter && doc.body) {
+    doc.body.appendChild(doc.createRange().createContextualFragment(sourceFooter));
+  }
+
+  doc.title = `${NAMES[mode]} JSON Source`;
 }
 
 /**
@@ -218,15 +249,6 @@ function createLoader(opts?: Loader | LoaderOptions) {
   return isLoader(opts) ? opts : vega.loader(opts);
 }
 
-function embedOptionsFromUsermeta(parsedSpec: VisualizationSpec) {
-  const opts = (parsedSpec.usermeta as any)?.embedOptions ?? {};
-  if (isString(opts.defaultStyle)) {
-    // we don't allow styles set via usermeta since it would allow injection of arbitrary CSS into the page
-    opts.defaultStyle = false;
-  }
-  return opts;
-}
-
 /**
  * Embed a Vega visualization component in a web page. This function returns a promise.
  *
@@ -250,7 +272,10 @@ export default async function embed(
     parsedSpec = spec;
   }
 
-  const loadedEmbedOptions = embedOptionsFromUsermeta(parsedSpec);
+  const logger = opts.logger ?? VgLogger(vega.Warn);
+  if (opts.logLevel !== undefined) logger.level(opts.logLevel);
+
+  const loadedEmbedOptions = embedOptionsFromUsermeta(parsedSpec, opts, logger);
   const usermetaLoader = loadedEmbedOptions.loader;
 
   // either create the loader for the first time or create a new loader if the spec has new loader options
@@ -266,7 +291,7 @@ export default async function embed(
     config: mergeConfig(parsedOpts.config ?? {}, usermetaOpts.config ?? {}),
   };
 
-  return await _embed(el, parsedSpec, mergedOpts, loader);
+  return await _embed(el, parsedSpec, mergedOpts, loader, logger);
 }
 
 async function loadOpts(opt: EmbedOptions, loader: Loader): Promise<EmbedOptions<never>> {
@@ -279,37 +304,40 @@ async function loadOpts(opt: EmbedOptions, loader: Loader): Promise<EmbedOptions
   };
 }
 
-function getRoot(el: Element): Document | ShadowRoot {
-  const possibleRoot = el.getRootNode ? el.getRootNode() : document;
-  return possibleRoot instanceof ShadowRoot ? possibleRoot : document;
-}
+const adoptedStyles = new WeakSet<CSSStyleSheet>();
 
-/**
- * The default stylesheets adopted by each document or shadow root.
- */
-const adoptedStyles = new WeakMap<Document | ShadowRoot, CSSStyleSheet>();
-
-/**
- * Adopt the default styles once per document or shadow root. A new `CSSStyleSheet` is not blocked
- * by CSP, and the `vega-embed` cascade layer lets unlayered page styles override it.
- */
-function addDefaultStyle(root: Document | ShadowRoot, css: string) {
-  const existing = adoptedStyles.get(root);
-  if (existing && root.adoptedStyleSheets.includes(existing)) {
+function addDefaultStyle(element: Element, {defaultStyle, useAdoptedStyleSheets}: EmbedOptions) {
+  const id = 'vega-embed-style';
+  const node = element.getRootNode?.();
+  const shadow = node instanceof ShadowRoot ? node : undefined;
+  const root = shadow ?? document;
+  const sheets = root.adoptedStyleSheets;
+  if (root.getElementById(id) || sheets?.some((sheet) => adoptedStyles.has(sheet))) {
     return;
   }
 
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`@layer vega-embed {\n${css}}\n`);
-  adoptedStyles.set(root, sheet);
-  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+  // Constructed sheets discard @import rules, so keep custom CSS in a style element.
+  const custom = isString(defaultStyle);
+  const canAdopt = sheets && typeof globalThis.CSSStyleSheet?.prototype.replaceSync === 'function';
+  if (useAdoptedStyleSheets && !custom && canAdopt) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(embedStyle);
+    adoptedStyles.add(sheet);
+    root.adoptedStyleSheets = [...sheets, sheet];
+  } else {
+    const style = document.createElement('style');
+    style.id = id;
+    style.textContent = custom ? defaultStyle : embedStyle;
+    (shadow ?? document.head ?? document.body).appendChild(style);
+  }
 }
 
 async function _embed(
   el: HTMLElement | string,
   spec: VisualizationSpec,
-  opts: EmbedOptions<never> = {},
+  opts: EmbedOptions<never>,
   loader: Loader,
+  logger: Logger,
 ): Promise<Result> {
   const config = opts.theme ? mergeConfig(themes[opts.theme], opts.config ?? {}) : opts.config;
 
@@ -317,7 +345,6 @@ async function _embed(
   const i18n = {...I18N, ...opts.i18n};
 
   const renderer = opts.renderer ?? 'svg';
-  const logger = opts.logger ?? VgLogger(vega.Warn);
   if (opts.logLevel !== undefined) logger.level(opts.logLevel);
 
   const downloadFileName = opts.downloadFileName ?? 'visualization';
@@ -328,10 +355,7 @@ async function _embed(
   }
 
   if (opts.defaultStyle !== false) {
-    addDefaultStyle(
-      getRoot(element),
-      opts.defaultStyle === undefined || opts.defaultStyle === true ? (embedStyle ?? '').toString() : opts.defaultStyle,
-    );
+    addDefaultStyle(element, opts);
   }
 
   const mode = guessMode(spec, logger, opts.mode);
@@ -417,12 +441,16 @@ async function _embed(
   if (opts.tooltip !== false) {
     const {loader: loader_, tooltip} = opts;
     const baseURL = loader_ && !isLoader(loader_) ? loader_?.baseURL : undefined;
-    const handler = isTooltipHandler(tooltip)
-      ? tooltip
-      : // user provided boolean true or tooltip options
-        new Handler({baseURL, ...(tooltip === true ? {} : tooltip)}).call;
-
-    view.tooltip(handler);
+    if (isTooltipHandler(tooltip)) {
+      view.tooltip(tooltip);
+    } else {
+      const options = {
+        baseURL,
+        useAdoptedStyleSheets: opts.useAdoptedStyleSheets,
+        ...(tooltip === true ? {} : tooltip),
+      };
+      view.tooltip(new Handler(options).call);
+    }
   }
 
   let {hover} = opts;
@@ -451,33 +479,47 @@ async function _embed(
 
   await view.initialize(container, opts.bind).runAsync();
 
-  let documentClickHandler: ((this: Document, ev: MouseEvent) => void) | undefined;
+  let cleanupActions: (() => void) | undefined;
 
   if (actions !== false) {
-    let wrapper = element;
+    const actionController = new AbortController();
+    const {signal} = actionController;
+    const details =
+      opts.defaultStyle !== false || opts.forceActionsMenu ? document.createElement('details') : undefined;
+    let summary: HTMLElement | undefined;
 
-    if (opts.defaultStyle !== false || opts.forceActionsMenu) {
-      const details = document.createElement('details');
+    if (details) {
       details.title = i18n.CLICK_TO_VIEW_ACTIONS;
       element.append(details);
 
-      wrapper = details;
-      const summary = document.createElement('summary');
+      summary = document.createElement('summary');
       summary.innerHTML = SVG_CIRCLES;
+      summary.setAttribute('aria-label', i18n.CLICK_TO_VIEW_ACTIONS);
 
       details.append(summary);
 
-      documentClickHandler = (ev: MouseEvent) => {
-        if (!details.contains(ev.target as any)) {
+      const documentClickHandler = (ev: MouseEvent) => {
+        if (!ev.composedPath().includes(details)) {
           details.removeAttribute('open');
         }
       };
-      document.addEventListener('click', documentClickHandler);
+      document.addEventListener('click', documentClickHandler, {signal});
     }
 
     const ctrl = document.createElement('div');
-    wrapper.append(ctrl);
+    (details ?? element).append(ctrl);
     ctrl.classList.add('vega-actions');
+
+    const actionMenu = details ?? ctrl;
+    let cleanupFullscreenAction: (() => void) | undefined;
+    cleanupActions = () => {
+      actionController.abort();
+      cleanupFullscreenAction?.();
+      if (actionMenu.parentNode === element) {
+        element.classList.remove('has-actions');
+      }
+      actionMenu.remove();
+    };
 
     // add 'Export' action
     if (actions === true || actions.export !== false) {
@@ -492,11 +534,11 @@ async function _embed(
           exportLink.target = '_blank';
           exportLink.download = `${downloadFileName}.${ext}`;
           // add link on mousedown so that it's correct when the click happens
-          exportLink.addEventListener('mousedown', async function (this, e) {
+          const prepareDownload = async (e: MouseEvent) => {
             e.preventDefault();
-            const url = await view.toImageURL(ext, scaleFactor);
-            this.href = url;
-          });
+            exportLink.href = await view.toImageURL(ext, scaleFactor);
+          };
+          exportLink.addEventListener('mousedown', prepareDownload, {signal});
 
           ctrl.append(exportLink);
         }
@@ -509,10 +551,11 @@ async function _embed(
 
       viewSourceLink.text = i18n.SOURCE_ACTION;
       viewSourceLink.href = '#';
-      viewSourceLink.addEventListener('click', function (this, e) {
+      const showSource = (e: MouseEvent) => {
         viewSource(stringify(spec), opts.sourceHeader ?? '', opts.sourceFooter ?? '', mode);
         e.preventDefault();
-      });
+      };
+      viewSourceLink.addEventListener('click', showSource, {signal});
 
       ctrl.append(viewSourceLink);
     }
@@ -523,12 +566,72 @@ async function _embed(
 
       compileLink.text = i18n.COMPILED_ACTION;
       compileLink.href = '#';
-      compileLink.addEventListener('click', function (this, e) {
+      const showCompiled = (e: MouseEvent) => {
         viewSource(stringify(vgSpec), opts.sourceHeader ?? '', opts.sourceFooter ?? '', 'vega');
         e.preventDefault();
-      });
+      };
+      compileLink.addEventListener('click', showCompiled, {signal});
 
       ctrl.append(compileLink);
+    }
+
+    const ownerDocument = element.ownerDocument;
+    if (
+      (actions === true || actions.fullscreen !== false) &&
+      ownerDocument.fullscreenEnabled &&
+      typeof element.requestFullscreen === 'function'
+    ) {
+      const fullscreenButton = ownerDocument.createElement('button');
+      fullscreenButton.type = 'button';
+      fullscreenButton.className = 'vega-fullscreen';
+      fullscreenButton.textContent = i18n.FULLSCREEN_ACTION;
+      ctrl.append(fullscreenButton);
+
+      const closeButton = ownerDocument.createElement('button');
+      closeButton.type = 'button';
+      closeButton.className = 'vega-fullscreen-close';
+      closeButton.textContent = i18n.EXIT_FULLSCREEN_ACTION;
+      closeButton.hidden = true;
+      element.append(closeButton);
+
+      const {style} = element as HTMLElement;
+      const initialBackground = style.background;
+      const isFullscreen = () => {
+        const root = element.getRootNode();
+        return ('fullscreenElement' in root ? root.fullscreenElement : ownerDocument.fullscreenElement) === element;
+      };
+      const updateFullscreenActions = () => {
+        const fullscreen = isFullscreen();
+        if (actionMenu.hidden === fullscreen) return;
+
+        actionMenu.removeAttribute('open');
+        actionMenu.hidden = fullscreen;
+        closeButton.hidden = !fullscreen;
+        style.background = fullscreen ? view.background() || 'white' : initialBackground;
+        (fullscreen ? closeButton : (summary ?? fullscreenButton)).focus();
+      };
+      const changeFullscreen = async (enter: boolean) => {
+        try {
+          if (enter) {
+            await element.requestFullscreen();
+          } else if (isFullscreen()) {
+            await ownerDocument.exitFullscreen();
+          }
+        } catch (error) {
+          logger.warn('Could not change fullscreen mode:', error);
+        }
+      };
+      const exitFullscreen = () => changeFullscreen(false);
+
+      fullscreenButton.addEventListener('click', () => changeFullscreen(true), {signal});
+      closeButton.addEventListener('click', exitFullscreen, {signal});
+      ownerDocument.addEventListener('fullscreenchange', updateFullscreenActions, {signal});
+      updateFullscreenActions();
+      cleanupFullscreenAction = () => {
+        style.background = initialBackground;
+        closeButton.remove();
+        void exitFullscreen();
+      };
     }
 
     // add 'Open in Vega Editor' action
@@ -542,7 +645,7 @@ async function _embed(
 
       editorLink.text = i18n.EDITOR_ACTION;
       editorLink.href = '#';
-      editorLink.addEventListener('click', function (this, e) {
+      const openEditor = (e: MouseEvent) => {
         post(window, editorUrl, {
           config: config as Config,
           mode: patch ? 'vega' : mode,
@@ -550,16 +653,15 @@ async function _embed(
           spec: stringify(patch ? vgSpec : spec),
         });
         e.preventDefault();
-      });
+      };
+      editorLink.addEventListener('click', openEditor, {signal});
 
       ctrl.append(editorLink);
     }
   }
 
   function finalize() {
-    if (documentClickHandler) {
-      document.removeEventListener('click', documentClickHandler);
-    }
+    cleanupActions?.();
     view.finalize();
   }
 

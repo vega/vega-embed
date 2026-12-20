@@ -3,9 +3,8 @@ import {View, Spec as VgSpec, logger} from 'vega';
 import {expressionInterpreter} from 'vega-interpreter';
 import * as vl from 'vega-lite';
 import {compile, TopLevelSpec} from 'vega-lite';
-import {describe, expect, test, vi} from 'vitest';
-import embed, {guessMode, Mode} from '../src/embed';
-import {FakeCSSStyleSheet} from '../vitest.setup';
+import {expect, test, vi} from 'vitest';
+import embed, {guessMode, Mode} from '../src/embed.js';
 
 const vlSpec: TopLevelSpec = {
   data: {values: [1, 2, 3]},
@@ -86,6 +85,170 @@ test('can disable export actions', async () => {
   const el = document.createElement('div');
   await embed(el, vlSpec, {actions: {export: {svg: false}}});
   expect(el.children[1].children[1].childElementCount).toBe(4);
+});
+
+test.each([
+  {defaultStyle: true, actions: true, count: 5},
+  {defaultStyle: false, actions: true, count: 5},
+  {defaultStyle: true, actions: {export: false, compiled: false, fullscreen: false, editor: false}, count: 1},
+])(
+  'finalize removes actions and their listeners (defaultStyle: $defaultStyle, links: $count)',
+  async ({defaultStyle, actions, count}) => {
+    const el = document.createElement('div');
+    const {view, finalize} = await embed(el, vlSpec, {defaultStyle, actions});
+    const links = el.querySelectorAll<HTMLAnchorElement>('.vega-actions a');
+    expect(links).toHaveLength(count);
+    const toImageURL = vi.spyOn(view, 'toImageURL').mockResolvedValue('data:,');
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+
+    try {
+      finalize();
+      expect(el.querySelector('details, .vega-actions')).toBeNull();
+      expect(el.classList.contains('has-actions')).toBe(false);
+      expect(el.querySelector('.chart-wrapper svg')).not.toBeNull();
+      for (const link of links) {
+        link.dispatchEvent(new MouseEvent('mousedown'));
+        link.click();
+      }
+      expect(toImageURL).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      open.mockRestore();
+      toImageURL.mockRestore();
+    }
+  },
+);
+
+test('finalizing a previous embed preserves the new actions in the same element', async () => {
+  const el = document.createElement('div');
+  const previous = await embed(el, vlSpec);
+  const current = await embed(el, vlSpec);
+
+  previous.finalize();
+  expect(el.classList.contains('has-actions')).toBe(true);
+  expect(el.querySelector('.vega-actions')).not.toBeNull();
+  current.finalize();
+});
+
+test.each([true, false])('shows a close button only while fullscreen (defaultStyle: %s)', async (defaultStyle) => {
+  const el = document.createElement('div');
+  const other = document.createElement('div');
+  document.body.append(el, other);
+  let fullscreenElement: HTMLElement | null = null;
+  const setFullscreen = (value: HTMLElement | null) => {
+    fullscreenElement = value;
+    document.dispatchEvent(new Event('fullscreenchange'));
+  };
+  const requestFullscreen = vi.fn(() => Promise.resolve(setFullscreen(el)));
+  const exitFullscreen = vi.fn(() => Promise.resolve(setFullscreen(null)));
+  Object.defineProperty(el, 'requestFullscreen', {value: requestFullscreen});
+  Object.defineProperty(other, 'requestFullscreen', {value: () => Promise.resolve(setFullscreen(other))});
+  Object.defineProperties(document, {
+    fullscreenEnabled: {value: true, configurable: true},
+    fullscreenElement: {get: () => fullscreenElement, configurable: true},
+    exitFullscreen: {value: exitFullscreen, configurable: true},
+  });
+
+  try {
+    const {finalize} = await embed(el, vlSpec, {defaultStyle});
+    const {finalize: finalizeOther} = await embed(
+      other,
+      {...vlSpec, background: 'black'},
+      {
+        actions: true,
+        i18n: {FULLSCREEN_ACTION: 'Full screen', EXIT_FULLSCREEN_ACTION: 'Close chart'},
+      },
+    );
+    const summary = el.querySelector('summary');
+    const menu = el.querySelector<HTMLElement>(defaultStyle ? 'details' : '.vega-actions')!;
+    const enter = el.querySelector<HTMLButtonElement>('.vega-fullscreen')!;
+    const close = el.querySelector<HTMLButtonElement>('.vega-fullscreen-close')!;
+    const otherClose = other.querySelector<HTMLButtonElement>('.vega-fullscreen-close')!;
+
+    expect(enter.textContent).toBe('View Fullscreen');
+    expect(enter.nextElementSibling?.textContent).toBe('Open in Vega Editor');
+    expect(close.textContent).toBe('Close');
+    expect(close.hidden).toBe(true);
+
+    if (summary) {
+      summary.click();
+    }
+    enter.click();
+    expect(requestFullscreen).toHaveBeenCalledOnce();
+    expect(menu.hidden).toBe(true);
+    expect(close.hidden).toBe(false);
+    expect(document.activeElement).toBe(close);
+    expect(el.style.background).toBe('white');
+    expect(otherClose.hidden).toBe(true);
+
+    close.click();
+    expect(exitFullscreen).toHaveBeenCalledOnce();
+    expect(menu.hidden).toBe(false);
+    expect(close.hidden).toBe(true);
+    expect(document.activeElement).toBe(summary ?? enter);
+    expect(el.style.background).toBe('');
+
+    setFullscreen(other);
+    expect(close.hidden).toBe(true);
+    expect(other.style.background).toBe('black');
+    expect(otherClose.hidden).toBe(false);
+    expect(otherClose.textContent).toBe('Close chart');
+    expect(other.querySelector('.vega-fullscreen')?.textContent).toBe('Full screen');
+    setFullscreen(null);
+    expect(otherClose.hidden).toBe(true);
+    expect(other.querySelector<HTMLElement>('details')?.hidden).toBe(false);
+    expect(document.activeElement).toBe(other.querySelector('summary'));
+    finalizeOther();
+
+    setFullscreen(el);
+    finalize();
+    expect(exitFullscreen).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('.vega-fullscreen-close')).toBeNull();
+    expect(el.contains(menu)).toBe(false);
+    setFullscreen(el);
+    expect(el.style.background).toBe('');
+
+    const {finalize: finalizeDisabled} = await embed(el, vlSpec, {actions: {fullscreen: false}});
+    expect(el.querySelector('.vega-fullscreen')).toBeNull();
+    expect(el.querySelector('.vega-fullscreen-close')).toBeNull();
+    expect(el.querySelector('.vega-actions')?.textContent).toContain('Open in Vega Editor');
+    finalizeDisabled();
+  } finally {
+    el.remove();
+    other.remove();
+    for (const key of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen']) {
+      Reflect.deleteProperty(document, key);
+    }
+  }
+});
+
+test('omits the fullscreen action when fullscreen is unavailable', async () => {
+  const el = document.createElement('div');
+  const {finalize} = await embed(el, vlSpec);
+  expect(el.querySelector('.vega-fullscreen')).toBeNull();
+  expect(el.querySelector('.vega-fullscreen-close')).toBeNull();
+  finalize();
+});
+
+test('can open and close the actions menu within a shadow root', async () => {
+  const host = document.createElement('div');
+  const root = host.attachShadow({mode: 'open'});
+  const el = document.createElement('div');
+  root.append(el);
+  document.body.append(host);
+  const {finalize} = await embed(el, vlSpec);
+
+  try {
+    const details = el.querySelector('details')!;
+    const summary = details.querySelector('summary')!;
+    summary.click();
+    expect(details.open).toBe(true);
+    summary.click();
+    expect(details.open).toBe(false);
+  } finally {
+    finalize();
+    host.remove();
+  }
 });
 
 test('creates default download filename for svg', async () => {
@@ -518,82 +681,167 @@ test('can set loader via usermeta', async () => {
   });
 });
 
-function adoptedSheets(root: Document | ShadowRoot = document) {
-  return root.adoptedStyleSheets as unknown as FakeCSSStyleSheet[];
-}
+test('adopts the built-in style once per shadow root and preserves page styles', async () => {
+  const root = document.createElement('div').attachShadow({mode: 'open'});
+  const pageSheet = new CSSStyleSheet();
+  Object.defineProperty(root, 'adoptedStyleSheets', {value: [pageSheet], writable: true});
+  const el = root.appendChild(document.createElement('div'));
+  const options = {useAdoptedStyleSheets: true, tooltip: false};
 
-describe('default style', () => {
-  test('adopts a stylesheet instead of adding a <style> element', async () => {
-    const el = document.createElement('div');
-    await embed(el, vlSpec);
+  (await embed(el, vlSpec, {...options, defaultStyle: false})).finalize();
+  expect(root.adoptedStyleSheets).toHaveLength(1);
+  (await embed(el, vlSpec, options)).finalize();
+  (await embed(el, vlSpec, options)).finalize();
 
-    expect(document.getElementById('vega-embed-style')).toBeNull();
-    expect(adoptedSheets()).toHaveLength(1);
-    expect(adoptedSheets()[0].text).toContain('.vega-embed');
-  });
+  expect(root.querySelector('style')).toBeNull();
+  const sheets = root.adoptedStyleSheets;
+  expect(sheets).toHaveLength(2);
+  expect(sheets[0]).toBe(pageSheet);
+  expect(sheets[1].cssRules[0].cssText).toContain('.vega-embed');
+});
 
-  test('wraps the styles in a cascade layer so page styles can override them', async () => {
-    const el = document.createElement('div');
-    await embed(el, vlSpec);
+test('keeps custom CSS in a style element even when adoption is enabled', async () => {
+  const root = document.createElement('div').attachShadow({mode: 'open'});
+  Object.defineProperty(root, 'adoptedStyleSheets', {value: []});
+  const el = root.appendChild(document.createElement('div'));
+  const defaultStyle = '@import url("theme.css"); .foo {color: red}';
+  const {finalize} = await embed(el, vlSpec, {defaultStyle, useAdoptedStyleSheets: true});
+  expect(root.getElementById('vega-embed-style')?.textContent).toBe(defaultStyle);
+  expect(root.adoptedStyleSheets).toHaveLength(0);
+  finalize();
+});
 
-    expect(adoptedSheets()[0].text).toMatch(/^@layer vega-embed \{/);
-  });
+test('keeps the style element by default when adoption is available', async () => {
+  const root = document.createElement('div').attachShadow({mode: 'open'});
+  Object.defineProperty(root, 'adoptedStyleSheets', {value: [], writable: true});
+  const el = root.appendChild(document.createElement('div'));
+  (await embed(el, vlSpec)).finalize();
+  (await embed(el, vlSpec, {useAdoptedStyleSheets: true})).finalize();
+  expect(root.querySelectorAll('style#vega-embed-style')).toHaveLength(1);
+  expect(root.adoptedStyleSheets).toHaveLength(0);
+});
 
-  test('adopts the stylesheet only once per document', async () => {
-    await embed(document.createElement('div'), vlSpec);
-    await embed(document.createElement('div'), vlSpec);
-
-    expect(adoptedSheets()).toHaveLength(1);
-  });
-
-  test('keeps stylesheets the page already adopted', async () => {
-    const pageSheet = new FakeCSSStyleSheet();
-    document.adoptedStyleSheets = [pageSheet as unknown as CSSStyleSheet];
-
-    await embed(document.createElement('div'), vlSpec);
-
-    expect(adoptedSheets()).toHaveLength(2);
-    expect(adoptedSheets()[0]).toBe(pageSheet);
-  });
-
-  test('adopts the stylesheet into the shadow root of the element', async () => {
-    const host = document.createElement('div');
-    const shadowRoot = host.attachShadow({mode: 'open'});
-    const el = document.createElement('div');
-    shadowRoot.appendChild(el);
-
-    await embed(el, vlSpec);
-
-    expect(adoptedSheets(shadowRoot)).toHaveLength(1);
-    expect(adoptedSheets()).toHaveLength(0);
-  });
-
-  test('adopts a custom stylesheet if `defaultStyle` is a string', async () => {
-    await embed(document.createElement('div'), vlSpec, {defaultStyle: '.foo {color: red}'});
-
-    expect(adoptedSheets()).toHaveLength(1);
-    expect(adoptedSheets()[0].text).toContain('.foo {color: red}');
-  });
-
-  test('does not adopt a stylesheet if `defaultStyle` is false', async () => {
-    await embed(document.createElement('div'), vlSpec, {defaultStyle: false});
-
-    expect(adoptedSheets()).toHaveLength(0);
-  });
+test('falls back to a style element when adoption is unavailable', async () => {
+  const root = document.createElement('div').attachShadow({mode: 'open'});
+  const el = root.appendChild(document.createElement('div'));
+  const {finalize} = await embed(el, vlSpec, {useAdoptedStyleSheets: true});
+  expect(root.getElementById('vega-embed-style')?.textContent).toContain('.vega-embed');
+  finalize();
 });
 
 test('cannot set style via usermeta', async () => {
   const el = document.createElement('div');
+  const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const result = await embed(el, {
     ...vlSpec,
     usermeta: {
       embedOptions: {
         defaultStyle: 'body {color: red}',
+        useAdoptedStyleSheets: true,
       },
     },
   });
   expect(result).toBeTruthy();
-  expect(result.embedOptions.defaultStyle).toBe(false);
+  expect(result.embedOptions.defaultStyle).toBeUndefined();
+  expect(result.embedOptions.useAdoptedStyleSheets).toBeUndefined();
+  spy.mockRestore();
+});
+
+test('ignores unsupported embedOptions in usermeta', async () => {
+  const el = document.createElement('div');
+  const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const result = await embed(
+    el,
+    {
+      ...vlSpec,
+      usermeta: {
+        embedOptions: {
+          sourceHeader: '<style></style>',
+          sourceFooter: '<footer></footer>',
+          editorUrl: 'https://example.com/editor/',
+          bind: '#controls',
+          actions: true,
+          ast: false,
+        },
+      },
+    },
+    {actions: false, ast: true},
+  );
+  expect(result.embedOptions.sourceHeader).toBeUndefined();
+  expect(result.embedOptions.sourceFooter).toBeUndefined();
+  expect(result.embedOptions.editorUrl).toBeUndefined();
+  expect(result.embedOptions.bind).toBeUndefined();
+  expect(result.embedOptions.actions).toBe(false);
+  expect(result.embedOptions.ast).toBe(true);
+  spy.mockRestore();
+});
+
+test('usermeta cannot override host-set options', async () => {
+  const el = document.createElement('div');
+  const result = await embed(
+    el,
+    {
+      ...vlSpec,
+      usermeta: {
+        embedOptions: {
+          logLevel: 99,
+          defaultStyle: false,
+          loader: {target: '_blank'},
+        },
+      },
+    },
+    {logLevel: vega.None, defaultStyle: true, loader: {}},
+  );
+  expect(result.embedOptions.logLevel).toBe(vega.None);
+  expect(result.embedOptions.defaultStyle).toBe(true);
+  expect(result.embedOptions.loader).toEqual({});
+});
+
+test('can only set allowed tooltip options via usermeta', async () => {
+  const el = document.createElement('div');
+  const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const result = await embed(
+    el,
+    {
+      ...vlSpec,
+      usermeta: {
+        embedOptions: {
+          tooltip: {
+            id: 'tooltip',
+            maxDepth: 2,
+            offsetX: 'not a number',
+            position: ['top', 'left'],
+          },
+        },
+      },
+    },
+    {actions: false},
+  );
+  expect(result.embedOptions.tooltip).toEqual({maxDepth: 2, position: ['top', 'left']});
+  spy.mockRestore();
+});
+
+test('renders source view content as text', async () => {
+  const label = '<b>label</b>';
+  const el = document.createElement('div');
+  await embed(el, {
+    data: {values: [{a: label, b: 1}]},
+    mark: 'bar',
+    encoding: {x: {field: 'a', type: 'nominal'}, y: {field: 'b', type: 'quantitative'}},
+  });
+
+  const iframe = document.createElement('iframe');
+  document.body.appendChild(iframe);
+  const openSpy = vi.spyOn(window, 'open').mockReturnValue(iframe.contentWindow);
+
+  const sourceLink = [...el.querySelectorAll<HTMLAnchorElement>('.vega-actions a')].find(
+    (a) => a.text === 'View Source',
+  );
+  sourceLink?.click();
+
+  expect(iframe.contentDocument?.querySelector('pre > code.json')?.textContent).toContain(label);
+  openSpy.mockRestore();
+  iframe.remove();
 });
 
 test.each([5, {svg: 2, png: 5}, {svg: 2}, {png: 5}])('can set scaleFactor', async (scaleFactor) => {

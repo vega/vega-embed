@@ -1,5 +1,32 @@
 # Changelog
 
+# [7.5.0](https://github.com/vega/vega-embed/compare/v7.4.1...v7.5.0) (2026-12-09)
+
+### Features
+
+* add a fullscreen embed action ([#1582](https://github.com/vega/vega-embed/issues/1582)) ([3d96995](https://github.com/vega/vega-embed/commit/3d96995c16358fd628c1a49f2b20354fad83fd9e))
+
+### Bug Fixes
+
+* separate embed options into chart-level options that a spec may set via `usermeta.embedOptions` and host-controlled options. Spec-provided options may not override host-set options or loosen host restrictions on `actions` and `ast` ([4d99866](https://github.com/vega/vega-embed/commit/4d99866ce2e7f450475e95808fd62e41a8d8a5de))
+* render spec in the source view as text instead of markup ([4d99866](https://github.com/vega/vega-embed/commit/4d99866ce2e7f450475e95808fd62e41a8d8a5de))
+
+## [7.4.1](https://github.com/vega/vega-embed/compare/v7.4.0...v7.4.1) (2026-12-08)
+
+### Bug Fixes
+
+* **deps:** bump vega-tooltip to ^1.1.1 ([#1588](https://github.com/vega/vega-embed/issues/1588)) ([5cb9303](https://github.com/vega/vega-embed/commit/5cb930349e7e10c07bfc8a7eff90ef83194a601a))
+
+# [7.4.0](https://github.com/vega/vega-embed/compare/v7.3.0...v7.4.0) (2026-11-20)
+
+### Bug Fixes
+
+* respect higher contrast preference for action menu ([#1581](https://github.com/vega/vega-embed/issues/1581)) ([ffcc3a1](https://github.com/vega/vega-embed/commit/ffcc3a1894d6289b1a8b9a2b8178537a371f7cdb))
+
+### Features
+
+* finalize container charts when removed from the document ([#1583](https://github.com/vega/vega-embed/issues/1583)) ([4a69d92](https://github.com/vega/vega-embed/commit/4a69d9297c2d49b7da4576c42c91f69b3f45c5cf))
+
 # [7.3.0](https://github.com/vega/vega-embed/compare/v7.2.0...v7.3.0) (2026-09-23)
 
 
