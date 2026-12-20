@@ -82,7 +82,6 @@ const USERMETA_POLICY: {[K in keyof EmbedOptions]-?: UsermetaPolicy} = {
   logger: 'deny',
   sourceFooter: 'deny',
   sourceHeader: 'deny',
-  useAdoptedStyleSheets: 'deny',
   viewClass: 'deny',
 };
 

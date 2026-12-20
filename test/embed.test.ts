@@ -686,7 +686,7 @@ test('adopts the built-in style once per shadow root and preserves page styles',
   const pageSheet = new CSSStyleSheet();
   Object.defineProperty(root, 'adoptedStyleSheets', {value: [pageSheet], writable: true});
   const el = root.appendChild(document.createElement('div'));
-  const options = {useAdoptedStyleSheets: true, tooltip: false};
+  const options = {tooltip: false};
 
   (await embed(el, vlSpec, {...options, defaultStyle: false})).finalize();
   expect(root.adoptedStyleSheets).toHaveLength(1);
@@ -700,31 +700,32 @@ test('adopts the built-in style once per shadow root and preserves page styles',
   expect(sheets[1].cssRules[0].cssText).toContain('.vega-embed');
 });
 
-test('keeps custom CSS in a style element even when adoption is enabled', async () => {
+test('preserves @import in custom CSS when adoption is available', async () => {
   const root = document.createElement('div').attachShadow({mode: 'open'});
   Object.defineProperty(root, 'adoptedStyleSheets', {value: []});
   const el = root.appendChild(document.createElement('div'));
   const defaultStyle = '@import url("theme.css"); .foo {color: red}';
-  const {finalize} = await embed(el, vlSpec, {defaultStyle, useAdoptedStyleSheets: true});
+  const {finalize} = await embed(el, vlSpec, {defaultStyle});
   expect(root.getElementById('vega-embed-style')?.textContent).toBe(defaultStyle);
   expect(root.adoptedStyleSheets).toHaveLength(0);
   finalize();
 });
 
-test('keeps the style element by default when adoption is available', async () => {
+test('respects an existing style element when adoption is available', async () => {
   const root = document.createElement('div').attachShadow({mode: 'open'});
   Object.defineProperty(root, 'adoptedStyleSheets', {value: [], writable: true});
+  const style = root.appendChild(document.createElement('style'));
+  style.id = 'vega-embed-style';
   const el = root.appendChild(document.createElement('div'));
   (await embed(el, vlSpec)).finalize();
-  (await embed(el, vlSpec, {useAdoptedStyleSheets: true})).finalize();
-  expect(root.querySelectorAll('style#vega-embed-style')).toHaveLength(1);
+  expect(root.getElementById(style.id)).toBe(style);
   expect(root.adoptedStyleSheets).toHaveLength(0);
 });
 
 test('falls back to a style element when adoption is unavailable', async () => {
   const root = document.createElement('div').attachShadow({mode: 'open'});
   const el = root.appendChild(document.createElement('div'));
-  const {finalize} = await embed(el, vlSpec, {useAdoptedStyleSheets: true});
+  const {finalize} = await embed(el, vlSpec);
   expect(root.getElementById('vega-embed-style')?.textContent).toContain('.vega-embed');
   finalize();
 });
@@ -737,13 +738,11 @@ test('cannot set style via usermeta', async () => {
     usermeta: {
       embedOptions: {
         defaultStyle: 'body {color: red}',
-        useAdoptedStyleSheets: true,
       },
     },
   });
   expect(result).toBeTruthy();
   expect(result.embedOptions.defaultStyle).toBeUndefined();
-  expect(result.embedOptions.useAdoptedStyleSheets).toBeUndefined();
   spy.mockRestore();
 });
 

@@ -86,8 +86,6 @@ export interface EmbedOptions<S = string, R = Renderers> {
   mode?: Mode;
   theme?: keyof Omit<typeof themes, 'version'>;
   defaultStyle?: boolean | string;
-  /** Use constructed stylesheets for the built-in embed and tooltip styles. */
-  useAdoptedStyleSheets?: boolean;
   logLevel?: number;
   logger?: Logger;
   loader?: Loader | LoaderOptions;
@@ -306,9 +304,9 @@ async function loadOpts(opt: EmbedOptions, loader: Loader): Promise<EmbedOptions
 
 const adoptedStyles = new WeakSet<CSSStyleSheet>();
 
-function addDefaultStyle(element: Element, {defaultStyle, useAdoptedStyleSheets}: EmbedOptions) {
+function addDefaultStyle(element: Element, defaultStyle: EmbedOptions['defaultStyle']) {
   const id = 'vega-embed-style';
-  const node = element.getRootNode?.();
+  const node = element.getRootNode();
   const shadow = node instanceof ShadowRoot ? node : undefined;
   const root = shadow ?? document;
   const sheets = root.adoptedStyleSheets;
@@ -316,20 +314,19 @@ function addDefaultStyle(element: Element, {defaultStyle, useAdoptedStyleSheets}
     return;
   }
 
-  // Constructed sheets discard @import rules, so keep custom CSS in a style element.
-  const custom = isString(defaultStyle);
-  const canAdopt = sheets && typeof globalThis.CSSStyleSheet?.prototype.replaceSync === 'function';
-  if (useAdoptedStyleSheets && !custom && canAdopt) {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(embedStyle);
-    adoptedStyles.add(sheet);
-    root.adoptedStyleSheets = [...sheets, sheet];
-  } else {
+  // Keep host CSS subject to the page's inline style policy and preserve @import.
+  if (isString(defaultStyle) || !sheets || typeof globalThis.CSSStyleSheet?.prototype.replaceSync !== 'function') {
     const style = document.createElement('style');
     style.id = id;
-    style.textContent = custom ? defaultStyle : embedStyle;
+    style.textContent = isString(defaultStyle) ? defaultStyle : embedStyle;
     (shadow ?? document.head ?? document.body).appendChild(style);
+    return;
   }
+
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(embedStyle);
+  adoptedStyles.add(sheet);
+  root.adoptedStyleSheets = [...sheets, sheet];
 }
 
 async function _embed(
@@ -355,7 +352,7 @@ async function _embed(
   }
 
   if (opts.defaultStyle !== false) {
-    addDefaultStyle(element, opts);
+    addDefaultStyle(element, opts.defaultStyle);
   }
 
   const mode = guessMode(spec, logger, opts.mode);
@@ -441,16 +438,12 @@ async function _embed(
   if (opts.tooltip !== false) {
     const {loader: loader_, tooltip} = opts;
     const baseURL = loader_ && !isLoader(loader_) ? loader_?.baseURL : undefined;
-    if (isTooltipHandler(tooltip)) {
-      view.tooltip(tooltip);
-    } else {
-      const options = {
-        baseURL,
-        useAdoptedStyleSheets: opts.useAdoptedStyleSheets,
-        ...(tooltip === true ? {} : tooltip),
-      };
-      view.tooltip(new Handler(options).call);
-    }
+    const handler = isTooltipHandler(tooltip)
+      ? tooltip
+      : // user provided boolean true or tooltip options
+        new Handler({baseURL, ...(tooltip === true ? {} : tooltip)}).call;
+
+    view.tooltip(handler);
   }
 
   let {hover} = opts;

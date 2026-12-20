@@ -125,7 +125,6 @@ var opt = {
   theme: ...,
 
   defaultStyle: ...,
-  useAdoptedStyleSheets: ...,
 
   bind: ...,
 
@@ -190,7 +189,6 @@ var opt = {
 | `config` | String / Object | _String_ : A URL string from which to load a [Vega](https://vega.github.io/vega/docs/config/)/[Vega-Lite](https://vega.github.io/vega-lite/docs/config.html) or [Vega-Lite](https://vega.github.io/vega-lite/docs/config.html) configuration file. This URL will be subject to standard browser security restrictions. Typically this URL will point to a file on the same host and port number as the web page itself. <br> _Object_ : A Vega/Vega-Lite configuration as a parsed JSON object to override the default configuration options. |
 | `theme` | String | If specified, tells Vega-Embed use the theme from [Vega Themes](https://github.com/vega/vega-themes). **Experimental: we may update themes with minor version updates of Vega-Embed.** |
 | `defaultStyle` | Boolean or String | If set to `true` (default), the embed actions are shown in a menu. Set to `false` to use simple links. Provide a string to set the style sheet (not supported in usermeta). |
-| `useAdoptedStyleSheets` | Boolean | Set to `true` on pages that block inline styles to install the built-in styles as constructed stylesheets. Defaults to `false`. The host page must set this option directly. The built-in tooltip handler receives the same option. |
 | `forceActionsMenu` | Boolean | If set to `true`, the embed actions are shown in a menu like they would be if the `defaultStyle` option were truthy. This can be useful when setting `defaultStyle` to `false` and defining menu styles in the parent application. |
 | `bind` | String or Element | The element that should contain any input elements bound to signals. |
 | `renderer` | String | The renderer to use for the view. One of `"canvas"` or `"svg"` (default). See [Vega docs](https://vega.github.io/vega/docs/api/view/#view_renderer) for details. May be a custom value if passing your own `viewClass` option. |
@@ -217,11 +215,17 @@ var opt = {
 | `expr` | Object | Custom Vega Expression interpreter. |
 | `viewClass` | Class | Class which extends [Vega `View`](https://vega.github.io/vega/docs/api/view/#view) for custom rendering. |
 
-Set `useAdoptedStyleSheets` consistently from the first embed in each document or shadow root. Adopted styles come after the page's style elements, so overrides may need more specific selectors. Custom `defaultStyle` strings still use a style element to preserve `@import` rules. Environments without stylesheet adoption also use style elements. Both cases require a policy that allows those styles.
-
 **View Fullscreen** appears by default where the browser allows fullscreen. In fullscreen, a **Close** button replaces the actions menu. Set `actions: {fullscreen: false}` to hide the fullscreen action. Set `i18n.FULLSCREEN_ACTION` and `i18n.EXIT_FULLSCREEN_ACTION` to customize the button labels.
 
 ## Common questions
+
+### How do I use Vega-Embed with a strict Content Security Policy?
+
+Vega-Embed installs its built-in styles as a constructed stylesheet in the document or shadow root. No inline style permission is needed for these styles. If your policy also blocks dynamic code evaluation, set `ast: true` as in the [CSP example](test-csp.html).
+
+In supported browsers, the built-in styles no longer create a `<style id="vega-embed-style">` element. Adopted styles come after the page's style elements, so overrides may need more specific selectors. To supply your own stylesheet, load it through the page and set `defaultStyle: false`. Set `forceActionsMenu: true` to keep the menu layout.
+
+Custom `defaultStyle` strings still use a style element to preserve `@import` and respect the page's inline style policy. Environments without stylesheet adoption also fall back to a style element.
 
 ### How do I send cookies when loading data?
 
