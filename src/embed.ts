@@ -315,18 +315,17 @@ function addDefaultStyle(element: Element, defaultStyle: EmbedOptions['defaultSt
   }
 
   // Keep host CSS subject to the page's inline style policy and preserve @import.
-  if (isString(defaultStyle) || !sheets || typeof globalThis.CSSStyleSheet?.prototype.replaceSync !== 'function') {
+  if (isString(defaultStyle)) {
     const style = document.createElement('style');
     style.id = id;
-    style.textContent = isString(defaultStyle) ? defaultStyle : embedStyle;
+    style.textContent = defaultStyle;
     (shadow ?? document.head ?? document.body).appendChild(style);
-    return;
+  } else if (sheets) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(embedStyle);
+    adoptedStyles.add(sheet);
+    root.adoptedStyleSheets = [...sheets, sheet];
   }
-
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(embedStyle);
-  adoptedStyles.add(sheet);
-  root.adoptedStyleSheets = [...sheets, sheet];
 }
 
 async function _embed(

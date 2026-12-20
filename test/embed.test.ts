@@ -722,11 +722,13 @@ test('respects an existing style element when adoption is available', async () =
   expect(root.adoptedStyleSheets).toHaveLength(0);
 });
 
-test('falls back to a style element when adoption is unavailable', async () => {
+test('renders the chart without inline styles when adoption is unavailable', async () => {
   const root = document.createElement('div').attachShadow({mode: 'open'});
+  Object.defineProperty(root, 'adoptedStyleSheets', {value: undefined});
   const el = root.appendChild(document.createElement('div'));
   const {finalize} = await embed(el, vlSpec);
-  expect(root.getElementById('vega-embed-style')?.textContent).toContain('.vega-embed');
+  expect(el.querySelector('.chart-wrapper svg')).not.toBeNull();
+  expect(root.querySelector('style')).toBeNull();
   finalize();
 });
 

@@ -221,9 +221,9 @@ var opt = {
 
 ### How do I use Vega-Embed with a strict Content Security Policy?
 
-In browsers that support stylesheet adoption, Vega-Embed installs its built-in styles in the document or shadow root without requiring inline styles. If your policy blocks dynamic code evaluation, set `ast: true` as in the [CSP example](test-csp.html).
+Vega-Embed uses a constructed stylesheet for its built-in styles in the document or shadow root. This works on pages that block inline styles. If your policy blocks dynamic code evaluation, set `ast: true` as in the [CSP example](test-csp.html).
 
-Vega-Embed uses a `<style>` element for custom `defaultStyle` strings to preserve `@import` rules. It also uses a `<style>` element in browsers without stylesheet adoption.
+Vega-Embed uses a `<style>` element for custom `defaultStyle` strings to preserve `@import` rules.
 
 To supply custom styles without inline CSS, load an external stylesheet and set `defaultStyle: false`. Set `forceActionsMenu: true` to keep the menu layout.
 
