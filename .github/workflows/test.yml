@@ -32,6 +32,9 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+      - name: Install Chromium
+        run: npx playwright install --only-shell chromium
+
       - name: Test coverage
         run: npm test -- --coverage
 
