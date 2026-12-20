@@ -85,7 +85,7 @@ export interface EmbedOptions<S = string, R = Renderers> {
   actions?: boolean | Actions;
   mode?: Mode;
   theme?: keyof Omit<typeof themes, 'version'>;
-  defaultStyle?: boolean | string;
+  defaultStyle?: boolean;
   logLevel?: number;
   logger?: Logger;
   loader?: Loader | LoaderOptions;
@@ -304,28 +304,18 @@ async function loadOpts(opt: EmbedOptions, loader: Loader): Promise<EmbedOptions
 
 const adoptedStyles = new WeakSet<CSSStyleSheet>();
 
-function addDefaultStyle(element: Element, defaultStyle: EmbedOptions['defaultStyle']) {
-  const id = 'vega-embed-style';
+function addDefaultStyle(element: Element) {
   const node = element.getRootNode();
-  const shadow = node instanceof ShadowRoot ? node : undefined;
-  const root = shadow ?? document;
+  const root = node instanceof ShadowRoot ? node : document;
   const sheets = root.adoptedStyleSheets;
-  if (root.getElementById(id) || sheets?.some((sheet) => adoptedStyles.has(sheet))) {
+  if (!sheets || root.getElementById('vega-embed-style') || sheets.some((sheet) => adoptedStyles.has(sheet))) {
     return;
   }
 
-  // Keep host CSS subject to the page's inline style policy and preserve @import.
-  if (isString(defaultStyle)) {
-    const style = document.createElement('style');
-    style.id = id;
-    style.textContent = defaultStyle;
-    (shadow ?? document.head ?? document.body).appendChild(style);
-  } else if (sheets) {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(embedStyle);
-    adoptedStyles.add(sheet);
-    root.adoptedStyleSheets = [...sheets, sheet];
-  }
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(embedStyle);
+  adoptedStyles.add(sheet);
+  root.adoptedStyleSheets = [...sheets, sheet];
 }
 
 async function _embed(
@@ -351,7 +341,7 @@ async function _embed(
   }
 
   if (opts.defaultStyle !== false) {
-    addDefaultStyle(element, opts.defaultStyle);
+    addDefaultStyle(element);
   }
 
   const mode = guessMode(spec, logger, opts.mode);

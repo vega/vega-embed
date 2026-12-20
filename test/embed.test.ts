@@ -700,17 +700,6 @@ test('adopts the built-in style once per shadow root and preserves page styles',
   expect(sheets[1].cssRules[0].cssText).toContain('.vega-embed');
 });
 
-test('preserves @import in custom CSS when adoption is available', async () => {
-  const root = document.createElement('div').attachShadow({mode: 'open'});
-  Object.defineProperty(root, 'adoptedStyleSheets', {value: []});
-  const el = root.appendChild(document.createElement('div'));
-  const defaultStyle = '@import url("theme.css"); .foo {color: red}';
-  const {finalize} = await embed(el, vlSpec, {defaultStyle});
-  expect(root.getElementById('vega-embed-style')?.textContent).toBe(defaultStyle);
-  expect(root.adoptedStyleSheets).toHaveLength(0);
-  finalize();
-});
-
 test('respects an existing style element when adoption is available', async () => {
   const root = document.createElement('div').attachShadow({mode: 'open'});
   Object.defineProperty(root, 'adoptedStyleSheets', {value: [], writable: true});
