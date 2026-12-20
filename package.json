@@ -46,6 +46,7 @@
     "@rollup/plugin-typescript": "^12.3.0",
     "@types/semver": "^7.8.0",
     "@typescript-eslint/parser": "^8.69.0",
+    "@vitest/browser-playwright": "^5.0.3",
     "@vitest/coverage-istanbul": "^5.0.3",
     "@vitest/eslint-plugin": "^1.6.27",
     "browser-sync": "^3.0.4",
@@ -55,7 +56,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.6",
     "globals": "^17.12.0",
-    "jsdom": "^30.0.1",
+    "playwright": "^1.65.2",
     "postinstall-postinstall": "^2.1.0",
     "prettier": "^3.9.6",
     "release-it": "^21.0.2",
@@ -67,8 +68,7 @@
     "typescript-eslint": "^8.69.0",
     "vega": "^6.4.0",
     "vega-lite": "^6.4.3",
-    "vitest": "^5.0.3",
-    "vitest-canvas-mock": "^1.2.0"
+    "vitest": "^5.0.3"
   },
   "peerDependencies": {
     "vega": "*",

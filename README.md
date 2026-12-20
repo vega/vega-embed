@@ -235,6 +235,10 @@ To build `vega-embed.js` and view the test examples, you must have npm installed
 2. Run `npm run build`. This will create `vega-embed.js` and the minified `vega-embed.min.js`.
 3. Run a local webserver with `npm run start` then point your web browser at the test page (e.g., `http://localhost:8000/test-vg.html`(Vega) or `http://localhost:8000/test-vl.html`(Vega-Lite)).
 
+## Testing
+
+The tests run in headless Chromium. After `npm install`, install the browser with `npx playwright install --only-shell chromium`. Run the suite with `npm test`.
+
 ## Publishing
 
 To make a release, run `npm run release`.

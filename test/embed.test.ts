@@ -49,6 +49,14 @@ test('can change renderer to SVG', async () => {
   expect(el.children[0].children[0].tagName).toBe('svg');
 });
 
+test('exports a PNG using the canvas renderer', async () => {
+  const el = document.createElement('div');
+  const {view, finalize} = await embed(el, vlSpec, {renderer: 'canvas'});
+  expect(el.querySelector('.chart-wrapper canvas')).toBeInstanceOf(HTMLCanvasElement);
+  expect(await view.toImageURL('png')).toMatch(/^data:image\/png;base64,/);
+  finalize();
+});
+
 test('creates simple actions for Vega-Lite', async () => {
   const el = document.createElement('div');
   await embed(el, vlSpec, {defaultStyle: false});
@@ -60,13 +68,13 @@ test('creates default actions for Vega-Lite', async () => {
   await embed(el, vlSpec);
   expect(el.children[1].tagName).toBe('DETAILS');
   expect(el.children[1].children[1].classList[0]).toBe('vega-actions');
-  expect(el.children[1].children[1].childElementCount).toBe(5);
+  expect(el.querySelectorAll('.vega-actions a')).toHaveLength(5);
 });
 
 test('creates all actions for Vega-Lite', async () => {
   const el = document.createElement('div');
   await embed(el, vlSpec, {actions: true});
-  expect(el.children[1].children[1].childElementCount).toBe(5);
+  expect(el.querySelectorAll('.vega-actions a')).toHaveLength(5);
 });
 
 test('can disable actions', async () => {
@@ -78,13 +86,13 @@ test('can disable actions', async () => {
 test('can disable specific actions', async () => {
   const el = document.createElement('div');
   await embed(el, vlSpec, {actions: {export: false}});
-  expect(el.children[1].children[1].childElementCount).toBe(3);
+  expect(el.querySelectorAll('.vega-actions a')).toHaveLength(3);
 });
 
 test('can disable export actions', async () => {
   const el = document.createElement('div');
   await embed(el, vlSpec, {actions: {export: {svg: false}}});
-  expect(el.children[1].children[1].childElementCount).toBe(4);
+  expect(el.querySelectorAll('.vega-actions a')).toHaveLength(4);
 });
 
 test.each([
@@ -224,6 +232,7 @@ test.each([true, false])('shows a close button only while fullscreen (defaultSty
 
 test('omits the fullscreen action when fullscreen is unavailable', async () => {
   const el = document.createElement('div');
+  Object.defineProperty(el, 'requestFullscreen', {value: undefined});
   const {finalize} = await embed(el, vlSpec);
   expect(el.querySelector('.vega-fullscreen')).toBeNull();
   expect(el.querySelector('.vega-fullscreen-close')).toBeNull();
@@ -281,7 +290,7 @@ test('creates default actions for Vega', async () => {
   expect(el.classList[0]).toBe('vega-embed');
   expect(el.classList[1]).toBe('has-actions');
   expect(el.children[1].children[1].classList[0]).toBe('vega-actions');
-  expect(el.children[1].children[1].childElementCount).toBe(4);
+  expect(el.querySelectorAll('.vega-actions a')).toHaveLength(4);
 });
 
 test('does not set has-actions if actions are not specified', async () => {
@@ -548,15 +557,8 @@ test('can change i18n strings', async () => {
     i18n: {COMPILED_ACTION: 'foo', EDITOR_ACTION: 'bar', PNG_ACTION: 'baz', SOURCE_ACTION: 'qux', SVG_ACTION: 'quux'},
   });
 
-  const ctrl = el.children[1].children[1];
-  const ctrlChildren = ctrl.children;
-
-  expect(ctrl.childElementCount).toBe(5);
-  expect(ctrlChildren[0].textContent).toBe('quux');
-  expect(ctrlChildren[1].textContent).toBe('baz');
-  expect(ctrlChildren[2].textContent).toBe('qux');
-  expect(ctrlChildren[3].textContent).toBe('foo');
-  expect(ctrlChildren[4].textContent).toBe('bar');
+  const labels = Array.from(el.querySelectorAll('.vega-actions a'), (link) => link.textContent);
+  expect(labels).toEqual(['quux', 'baz', 'qux', 'foo', 'bar']);
 });
 
 test('can set hover arguments', async () => {

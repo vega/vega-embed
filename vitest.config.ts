@@ -1,21 +1,16 @@
+import {playwright} from '@vitest/browser-playwright';
 import {defineConfig} from 'vitest/config';
 
 export default defineConfig({
   test: {
-    setupFiles: ['./vitest.setup.ts'],
-    environment: 'jsdom',
-    server: {
-      deps: {
-        inline: ['vitest-canvas-mock'],
-      },
-    },
-    environmentOptions: {
-      jsdom: {
-        resources: 'usable',
-      },
+    browser: {
+      enabled: true,
+      headless: true,
+      provider: playwright(),
+      instances: [{browser: 'chromium'}],
     },
     coverage: {
-      provider: 'istanbul', // or 'v8'
+      provider: 'istanbul',
     },
   },
 });
