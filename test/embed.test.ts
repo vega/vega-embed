@@ -681,6 +681,46 @@ test('can set loader via usermeta', async () => {
   });
 });
 
+test('adopts the built-in style once per shadow root and preserves page styles', async () => {
+  const root = document.createElement('div').attachShadow({mode: 'open'});
+  const pageSheet = new CSSStyleSheet();
+  Object.defineProperty(root, 'adoptedStyleSheets', {value: [pageSheet], writable: true});
+  const el = root.appendChild(document.createElement('div'));
+  const options = {tooltip: false};
+
+  (await embed(el, vlSpec, {...options, defaultStyle: false})).finalize();
+  expect(root.adoptedStyleSheets).toHaveLength(1);
+  (await embed(el, vlSpec, options)).finalize();
+  (await embed(el, vlSpec, options)).finalize();
+
+  expect(root.querySelector('style')).toBeNull();
+  const sheets = root.adoptedStyleSheets;
+  expect(sheets).toHaveLength(2);
+  expect(sheets[0]).toBe(pageSheet);
+  expect(sheets[1].cssRules[0].cssText).toContain('.vega-embed');
+});
+
+test('respects an existing style element when adoption is available', async () => {
+  const root = document.createElement('div').attachShadow({mode: 'open'});
+  Object.defineProperty(root, 'adoptedStyleSheets', {value: [], writable: true});
+  const style = root.appendChild(document.createElement('style'));
+  style.id = 'vega-embed-style';
+  const el = root.appendChild(document.createElement('div'));
+  (await embed(el, vlSpec)).finalize();
+  expect(root.getElementById(style.id)).toBe(style);
+  expect(root.adoptedStyleSheets).toHaveLength(0);
+});
+
+test('renders the chart without inline styles when adoption is unavailable', async () => {
+  const root = document.createElement('div').attachShadow({mode: 'open'});
+  Object.defineProperty(root, 'adoptedStyleSheets', {value: undefined});
+  const el = root.appendChild(document.createElement('div'));
+  const {finalize} = await embed(el, vlSpec);
+  expect(el.querySelector('.chart-wrapper svg')).not.toBeNull();
+  expect(root.querySelector('style')).toBeNull();
+  finalize();
+});
+
 test('cannot set style via usermeta', async () => {
   const el = document.createElement('div');
   const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});

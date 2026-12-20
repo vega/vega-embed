@@ -85,7 +85,7 @@ export interface EmbedOptions<S = string, R = Renderers> {
   actions?: boolean | Actions;
   mode?: Mode;
   theme?: keyof Omit<typeof themes, 'version'>;
-  defaultStyle?: boolean | string;
+  defaultStyle?: boolean;
   logLevel?: number;
   logger?: Logger;
   loader?: Loader | LoaderOptions;
@@ -302,11 +302,20 @@ async function loadOpts(opt: EmbedOptions, loader: Loader): Promise<EmbedOptions
   };
 }
 
-function getRoot(el: Element) {
-  const possibleRoot = el.getRootNode ? el.getRootNode() : document;
-  return possibleRoot instanceof ShadowRoot
-    ? {root: possibleRoot, rootContainer: possibleRoot}
-    : {root: document, rootContainer: document.head ?? document.body};
+const adoptedStyles = new WeakSet<CSSStyleSheet>();
+
+function addDefaultStyle(element: Element) {
+  const node = element.getRootNode();
+  const root = node instanceof ShadowRoot ? node : document;
+  const sheets = root.adoptedStyleSheets;
+  if (!sheets || root.getElementById('vega-embed-style') || sheets.some((sheet) => adoptedStyles.has(sheet))) {
+    return;
+  }
+
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(embedStyle);
+  adoptedStyles.add(sheet);
+  root.adoptedStyleSheets = [...sheets, sheet];
 }
 
 async function _embed(
@@ -332,17 +341,7 @@ async function _embed(
   }
 
   if (opts.defaultStyle !== false) {
-    const ID = 'vega-embed-style';
-    const {root, rootContainer} = getRoot(element);
-    if (!root.getElementById(ID)) {
-      const style = document.createElement('style');
-      style.id = ID;
-      style.innerHTML =
-        opts.defaultStyle === undefined || opts.defaultStyle === true
-          ? (embedStyle ?? '').toString()
-          : opts.defaultStyle;
-      rootContainer.appendChild(style);
-    }
+    addDefaultStyle(element);
   }
 
   const mode = guessMode(spec, logger, opts.mode);
