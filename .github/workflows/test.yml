@@ -32,6 +32,9 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+      - name: Check public declarations without local path mappings
+        run: npx tsc --ignoreConfig --strict --noEmit --module nodenext build/module.d.ts
+
       - name: Test coverage
         run: npm test -- --coverage
 
