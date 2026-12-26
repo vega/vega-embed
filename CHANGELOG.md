@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.0.1](compare/v8.0.0...v8.0.1) (2026-12-26)
+
+### Bug Fixes
+
+* **deps:** bump vega to ^6.4.5 (#1600) f1f40d0, closes #1600
+* import JSON Patch types from the package root (#1598) 9979462, closes #1598
+
 # [8.0.0](https://github.com/vega/vega-embed/compare/v7.5.0...v8.0.0) (2026-12-20)
 
 * feat!: adopt built-in embed stylesheets by default for strict CSP (#1580), closes [#1580](https://github.com/vega/vega-embed/issues/1580)

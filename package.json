@@ -1,6 +1,6 @@
 {
   "name": "vega-embed",
-  "version": "8.0.0",
+  "version": "8.0.1",
   "description": "Publish Vega visualizations as embedded web components.",
   "keywords": [
     "vega",
