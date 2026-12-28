@@ -1,5 +1,11 @@
 # Changelog
 
+## [8.0.2](https://github.com/vega/vega-embed/compare/v8.0.1...v8.0.2) (2026-12-28)
+
+### Bug Fixes
+
+* **deps:** bump vega, vega-interpreter, and vega-lite ([#1601](https://github.com/vega/vega-embed/issues/1601)) ([6828214](https://github.com/vega/vega-embed/commit/6828214a5b21eb0a41d649a77124696dba50e408))
+
 ## [8.0.1](compare/v8.0.0...v8.0.1) (2026-12-26)
 
 ### Bug Fixes
