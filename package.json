@@ -66,7 +66,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.69.0",
     "vega": "^6.4.6",
-    "vega-lite": "^6.4.3",
+    "vega-lite": "^6.5.0",
     "vitest": "^5.0.3",
     "vitest-canvas-mock": "^1.2.0"
   },
