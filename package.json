@@ -65,8 +65,8 @@
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.69.0",
-    "vega": "^6.4.5",
-    "vega-lite": "^6.4.3",
+    "vega": "^6.4.6",
+    "vega-lite": "^6.5.0",
     "vitest": "^5.0.3",
     "vitest-canvas-mock": "^1.2.0"
   },
@@ -79,7 +79,7 @@
     "json-stringify-pretty-compact": "^4.0.0",
     "semver": "^7.8.5",
     "tslib": "^2.8.1",
-    "vega-interpreter": "^2.3.2",
+    "vega-interpreter": "^2.3.6",
     "vega-schema-url-parser": "^3.0.2",
     "vega-themes": "3.0.0",
     "vega-tooltip": "^2.0.1"
