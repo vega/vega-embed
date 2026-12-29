@@ -6,12 +6,12 @@
 
 * **deps:** bump vega, vega-interpreter, and vega-lite ([#1601](https://github.com/vega/vega-embed/issues/1601)) ([6828214](https://github.com/vega/vega-embed/commit/6828214a5b21eb0a41d649a77124696dba50e408))
 
-## [8.0.1](compare/v8.0.0...v8.0.1) (2026-12-26)
+## [8.0.1](https://github.com/vega/vega-embed/compare/v8.0.0...v8.0.1) (2026-12-26)
 
 ### Bug Fixes
 
-* **deps:** bump vega to ^6.4.5 (#1600) f1f40d0, closes #1600
-* import JSON Patch types from the package root (#1598) 9979462, closes #1598
+* **deps:** bump vega to ^6.4.5 ([#1600](https://github.com/vega/vega-embed/issues/1600)) ([f1f40d0](https://github.com/vega/vega-embed/commit/f1f40d056a39d0afee645516f18cda448811cab2))
+* import JSON Patch types from the package root ([#1598](https://github.com/vega/vega-embed/issues/1598)) ([9979462](https://github.com/vega/vega-embed/commit/9979462103d618e2248badae34f53b26511b7b37))
 
 # [8.0.0](https://github.com/vega/vega-embed/compare/v7.5.0...v8.0.0) (2026-12-20)
 
