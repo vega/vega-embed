@@ -787,6 +787,45 @@ test('usermeta cannot override host-set options', async () => {
   expect(result.embedOptions.loader).toEqual({});
 });
 
+test('usermeta does not change the options of other charts that share the same options object', async () => {
+  const opts = {
+    actions: {export: {svg: true, png: true}},
+    config: {axis: {grid: false}},
+    padding: {left: 10},
+    tooltip: {theme: 'dark'},
+  };
+  const original = structuredClone(opts);
+
+  const first = await embed(
+    document.createElement('div'),
+    {
+      ...vlSpec,
+      usermeta: {
+        embedOptions: {
+          actions: {editor: false, export: {png: false}},
+          config: {background: 'black', axis: {labelColor: 'white'}},
+          padding: {right: 50},
+          tooltip: {maxDepth: 1},
+        },
+      },
+    },
+    opts,
+  );
+  expect(first.embedOptions).toMatchObject({
+    actions: {editor: false, export: {svg: true, png: false}},
+    config: {background: 'black', axis: {grid: false, labelColor: 'white'}},
+    padding: {left: 10, right: 50},
+    tooltip: {theme: 'dark', maxDepth: 1},
+  });
+  expect(opts).toEqual(original);
+
+  const el = document.createElement('div');
+  const second = await embed(el, vlSpec, opts);
+  expect(second.view.background()).toBe('white');
+  expect(el.textContent).toContain('Open in Vega Editor');
+  expect(el.textContent).toContain('Save as PNG');
+});
+
 test('can only set allowed tooltip options via usermeta', async () => {
   const el = document.createElement('div');
   const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
