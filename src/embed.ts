@@ -285,6 +285,15 @@ export default async function embed(
   const usermetaOpts = await loadOpts(loadedEmbedOptions, loader);
   const parsedOpts = await loadOpts(opts, loader);
 
+  // Merging writes into nested options. Copy the ones that the spec changes, since the host may reuse its options object
+  // for other charts.
+  for (const key of Object.keys(usermetaOpts) as (keyof EmbedOptions)[]) {
+    const option = parsedOpts[key];
+    if (isObject(option) && !Array.isArray(option) && typeof option !== 'function') {
+      (parsedOpts as Record<string, unknown>)[key] = mergeDeep({}, option);
+    }
+  }
+
   const mergedOpts = {
     ...mergeDeep(parsedOpts, usermetaOpts),
     config: mergeConfig(parsedOpts.config ?? {}, usermetaOpts.config ?? {}),
